@@ -2,7 +2,7 @@ import 'server-only';
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { mockupViews, productVariants, storageObjects, templateAssets } from '@/db/schema';
 import { getViewableAssetOrThrow, resolveAssetViewer } from '@/server/assets';
-import { derivativeKey } from '@/storage';
+import { derivativeKey, getObjectBytes, putObject } from '@/storage';
 import type { DbHandle } from '@/server/db';
 import { BUNDLE_KEY, type BundleArt } from '@/lib/christmas-bundle';
 import sharp from 'sharp';
@@ -107,6 +107,44 @@ export async function composeLayoutTile(db: DbHandle, args: { productKey: string
   const out = await encodeBundle(await renderBundleLayers(decodedL, () => drawing, args.placement));
   const mockupObjectId = await persistDerivative(db, args.assetId, args.key, out.buffer);
   return { mockupObjectId, key: args.key, format: 'webp', tier: 'FLAT', cached: false, widthPx: out.width, heightPx: out.height };
+}
+
+/** A tiny white "drawing": every piece comes out white, as a blank piece arrives (pieceArt fills the rest white). */
+let white: Promise<DecodedDrawing> | null = null;
+const whiteDrawing = () =>
+  (white ??= sharp({ create: { width: 4, height: 4, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } })
+    .png()
+    .toBuffer()
+    .then(decodeDrawing));
+const plainMade = new Map<string, { width: number; height: number }>();
+
+/**
+ * The PLAIN product for a layout (founder, 28 Nov 2026: "use the plain products as placeholders when
+ * there's no image uploaded"): the layout with every print area left white, no drawing at all. Its
+ * authored photo can't stand in — the print areas are BLACK there. Brand-safe, made once per stored
+ * layout version and kept beside its base (template keys are versioned, so it never goes stale).
+ * Null while the product (variant) has no layout stored.
+ */
+export async function plainLayoutPhoto(db: DbHandle, productKey: string, variantSku?: string): Promise<{ key: string; width: number; height: number } | null> {
+  const [, layout] = LAYOUT_PRODUCTS[productKey] ?? [];
+  const sku = layoutSku(productKey, variantSku);
+  const s = sku && layout ? await storedLayout(db, layout, sku) : null;
+  if (!s) return null;
+  const key = `${s.baseKey}.plain-${BUNDLE_REV}.webp`;
+  let size = plainMade.get(key);
+  if (!size) {
+    try {
+      const m = await sharp(await getObjectBytes(key)).metadata();
+      size = { width: m.width ?? 0, height: m.height ?? 0 };
+    } catch {
+      const [decodedL, drawing] = await Promise.all([decodedLayout(s, EDGE.thumb), whiteDrawing()]);
+      const out = await encodeBundle(await renderBundleLayers(decodedL, () => drawing));
+      await putObject(key, out.buffer, 'image/webp');
+      size = { width: out.width, height: out.height };
+    }
+    plainMade.set(key, size);
+  }
+  return { key, ...size };
 }
 
 /** Thrown when a drawing on a builder picture isn't the viewer's to see (→ 403). */

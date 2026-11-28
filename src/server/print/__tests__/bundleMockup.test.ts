@@ -107,6 +107,21 @@ describe('the bundle compositor — pre-flattened, exact', () => {
     expect(px(190, 10)).toEqual([250, 244, 232]); // the backdrop untouched
   });
 
+  it('the plain product (no drawing yet): a tiny white drawing leaves every piece white, edge to edge', async () => {
+    // plainLayoutPhoto's render: the catalogue's placeholder for a coaster / placemat / the bundle
+    const b = await buildBundleLayout(dir, path.join(dir, 'backdrop.png'));
+    const layout = await decodeBundleLayout(b.base, b.regions);
+    const white = decodeDrawing(await sharp({ create: { width: 4, height: 4, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } }).png().toBuffer());
+    const w = await white;
+    const plain = await renderBundleLayers(layout, () => w);
+    const px = (x: number, y: number) => [...plain.data.subarray((y * W + x) * 3, (y * W + x) * 3 + 3)];
+    for (const [x, y] of [[90, 70], [22, 22], [159, 117], [45, 160], [21, 136], [68, 183], [110, 165], [145, 170]] as const) {
+      for (const c of px(x, y)) expect(c).toBeGreaterThanOrEqual(250); // white to the corners — never the black print area
+    }
+    expect(px(110, 145)).toEqual([160, 120, 40]); // the string still on top
+    expect(px(190, 10)).toEqual([250, 244, 232]); // the backdrop untouched
+  });
+
   it('finds a turned rectangle’s tilt, and widens (never squashes) to the print aspect', async () => {
     const turned = Buffer.alloc(W * H);
     const t = (20 * Math.PI) / 180;

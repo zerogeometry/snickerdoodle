@@ -83,9 +83,10 @@ describe.skipIf(!DB || !S3)('catalogue reveal — instant contexts + batch compo
     const photo = await sharp(Buffer.from(await (await fetch(bandana.blankUrl)).arrayBuffer())).metadata();
     expect(Math.max(photo.width!, photo.height!)).toBeLessThanOrEqual(600); // the small copy, not the full photo
     expect(bandana.blankW / bandana.blankH).toBeCloseTo(photo.width! / photo.height!, 2);
-    // the ones the browser can't draw get their plain product photo to show meanwhile (same shape as the picture)
-    expect(photos[variant.bandana!]).toBeNull(); // drawn instead
-    for (const id of [variant.socks!]) {
+    // every product gets its plain photo: the tile before there's a drawing (founder, 28 Nov 2026), and the
+    // stand-in while the server's picture is made for the ones the browser can't draw (same shape as the picture)
+    expect(photos[variant.bandana!]).toEqual({ url: bandana.blankUrl, overlayUrl: bandana.overlayUrl, w: bandana.blankW, h: bandana.blankH });
+    for (const id of [variant.socks!, variant.cards!]) {
       const p = photos[id]!;
       const m = await sharp(Buffer.from(await (await fetch(p.url)).arrayBuffer())).metadata();
       expect(Math.max(m.width!, m.height!)).toBeLessThanOrEqual(600);
