@@ -114,8 +114,10 @@ export async function instantContexts(
             : q;
           const blankUrl = await thumbUrl(blank.key);
           const overlayUrl = overlay ? await thumbUrl(overlay.key) : null;
-          // with no drawing yet, the plain product is the tile's picture (founder, 28 Nov 2026)
-          photos[id] = { url: blankUrl, overlayUrl, w: blank.widthPx, h: blank.heightPx };
+          // with no drawing yet, the plain product is the tile's picture (founder, 28 Nov 2026); a flat card would
+          // get its blank white card on top, as below
+          const plainUrl = PLAIN_CARD_KEYS.has(r.key) && mask ? await plainCardUrl(blank.key, mask.key) : blankUrl;
+          photos[id] = { url: plainUrl, overlayUrl, w: blank.widthPx, h: blank.heightPx };
           contexts[id] = {
             blankUrl,
             maskUrl: mask ? await thumbUrl(mask.key) : null,
@@ -137,7 +139,11 @@ export async function instantContexts(
           if (plain?.width && plain.height) photos[id] = { url: await presignDownload(plain.key, URL_TTL_S), overlayUrl: null, w: plain.width, h: plain.height };
           return;
         }
-        if (blank?.widthPx && blank.heightPx) photos[id] = { url: await thumbUrl(blank.key), overlayUrl: overlay ? await thumbUrl(overlay.key) : null, w: blank.widthPx, h: blank.heightPx };
+        if (blank?.widthPx && blank.heightPx) {
+          // a card's photo is only its envelope (the drawing IS the card): its plain photo has a blank white card on top
+          const url = PLAIN_CARD_KEYS.has(r.key) && mask ? await plainCardUrl(blank.key, mask.key) : await thumbUrl(blank.key);
+          photos[id] = { url, overlayUrl: overlay ? await thumbUrl(overlay.key) : null, w: blank.widthPx, h: blank.heightPx };
+        }
       } catch {
         // a nicety either way — the server's picture still comes
       }
@@ -150,6 +156,55 @@ function axisAligned(q: [number, number][]): boolean {
   const [tl, tr, br, bl] = q as [[number, number], [number, number], [number, number], [number, number]];
   const tol = 0.004;
   return Math.abs(tl[0] - bl[0]) < tol && Math.abs(tr[0] - br[0]) < tol && Math.abs(tl[1] - tr[1]) < tol && Math.abs(bl[1] - br[1]) < tol;
+}
+
+/** Products whose photo shows no card until the drawing is laid on: the card's outline is its mask. */
+const PLAIN_CARD_KEYS: ReadonlySet<string> = new Set(['card', 'cardPack']);
+
+/**
+ * The card's plain photo (founder, 28 Nov 2026): the small product photo with a blank white card where the
+ * drawing goes (the mask's outline), casting a soft shadow on the envelope. Made once beside the template.
+ */
+async function plainCardUrl(blankKey: string, maskKey: string): Promise<string> {
+  const small = `${blankKey}.plain-card1.t${THUMB_EDGE}.webp`;
+  if (!made.has(small)) {
+    try {
+      await getObjectBytes(small);
+    } catch {
+      await putObject(small, await plainCard(await getObjectBytes(blankKey), await getObjectBytes(maskKey)), 'image/webp');
+    }
+    made.add(small);
+  }
+  return presignDownload(small, URL_TTL_S);
+}
+
+/** Paint a white card through `maskBytes` (white = the card) onto the photo, with a soft drop shadow. */
+export async function plainCard(blankBytes: Buffer, maskBytes: Buffer): Promise<Buffer> {
+  const { data, info } = await sharp(blankBytes, { limitInputPixels: 50_000_000 })
+    .resize(THUMB_EDGE, THUMB_EDGE, { fit: 'inside', withoutEnlargement: true })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height;
+  const grey = (blur?: number) => {
+    const img = sharp(maskBytes, { limitInputPixels: 50_000_000 }).resize(W, H, { fit: 'fill' }).removeAlpha().greyscale();
+    return (blur ? img.blur(blur) : img).raw().toBuffer();
+  };
+  const [mask, shadow] = await Promise.all([grey(), grey(Math.max(1, W / 120))]);
+  const dx = Math.round(W / 200), dy = Math.round(W / 120);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const sx = x - dx, sy = y - dy;
+      const s = sx >= 0 && sy >= 0 ? (shadow[sy * W + sx]! / 255) * 0.28 : 0;
+      const m = mask[i]! / 255;
+      for (let c = 0; c < 3; c++) {
+        const v = data[i * 4 + c]! * (1 - s);
+        data[i * 4 + c] = Math.round(v * (1 - m) + 255 * m);
+      }
+    }
+  }
+  return sharp(data, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 82, alphaQuality: 90 }).toBuffer();
 }
 
 // A template layer's small copy lives beside it (template keys are versioned → immutable, so the
