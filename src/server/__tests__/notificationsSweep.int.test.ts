@@ -21,6 +21,7 @@ const sent: MailMessage[] = [];
 vi.mock('@/server/mail', async (orig) => ({ ...(await orig<typeof import('@/server/mail')>()), sendMail: vi.fn(async (m: MailMessage) => void sent.push(m)) }));
 
 const { runReminders, setReminderConsent } = await import('@/server/reminders');
+const { CAP_DAYS } = await import('@/server/reminders/planner');
 const { sendOrderConfirmed, sendOrderShipped } = await import('@/server/orderEmails');
 const { notifyGiftListPurchase } = await import('@/server/giftListNotify');
 const { requestEmailChange, confirmEmailChange } = await import('@/server/profile');
@@ -63,9 +64,21 @@ describe.skipIf(!DB)('test sweep 04 — who each email goes to (integration)', (
 
   const ours = () => sent.filter((m) => Object.values(email).includes(m.to) || m.to.includes(nonce));
 
-  it('birthday reminders: only people the calendar is shared with AND who said yes; first name only; once', () => exclusively(db, async () => {
-    const d = new Date(Date.now() + 28 * 86_400_000);
-    const turns = d.getUTCFullYear() - 2021;
+  // The reminder runs use FIXED dates, never today's. Blake leads a family of their own, and a new family
+  // celebrates the everyday and Christian days — so on a day when one of those is due a nudge (30–26 or 14–10
+  // days before it), Blake rightly hears about it, and "only Sam and Jo" would depend on the day the suite ran.
+  /** No default festival is due a nudge (or even falls in the next month). */
+  const QUIET_DAY = new Date('2026-10-12T09:00:00Z');
+  /** 27 days before Christmas: its month-before nudge is due for every family with the default days. */
+  const CHRISTMAS_NUDGE_DAY = new Date('2026-11-28T09:00:00Z');
+  const DAY = 86_400_000;
+
+  /** Olivia's birthday is due its month-before nudge on `now`; who shares the calendar and who said yes. → her new age */
+  async function birthdayDue(now: Date): Promise<number> {
+    const accts = [ids.samId, ids.joId, ids.rosieId, ids.malloryId, ids.blakeId];
+    // between these tests the yeses stay on, so another suite's run (on the real date) may have nudged these accounts
+    await db.delete(reminderSends).where(inArray(reminderSends.accountId, accts));
+    const d = new Date(now.getTime() + 28 * DAY);
     const bday = `2021-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
     await db.update(children).set({ birthday: bday }).where(eq(children.id, ids.oliviaId));
     // the calendar: shared with Jo (Family) and Rosie (Extended); Mallory was removed
@@ -73,8 +86,14 @@ describe.skipIf(!DB)('test sweep 04 — who each email goes to (integration)', (
     // consent: Sam + Jo + Mallory + Blake say yes; Rosie said yes then no
     for (const id of [ids.samId, ids.joId, ids.malloryId, ids.blakeId, ids.rosieId]) await setReminderConsent(db, id, true, 'sweep04');
     await setReminderConsent(db, ids.rosieId, false, 'sweep04');
+    return d.getUTCFullYear() - 2021;
+  }
 
-    await runReminders(db);
+  it('birthday reminders: only people the calendar is shared with AND who said yes; first name only; once', () => exclusively(db, async () => {
+    const now = QUIET_DAY;
+    const turns = await birthdayDue(now);
+
+    await runReminders(db, now);
     const got = ours().filter((m) => m.kind === 'reminder');
     expect(got.map((m) => m.to).sort()).toEqual([email.sam, email.jo].sort());
     for (const m of got) {
@@ -88,8 +107,35 @@ describe.skipIf(!DB)('test sweep 04 — who each email goes to (integration)', (
     }
     // once-only: a second run the same day sends nothing new
     sent.splice(0);
-    await runReminders(db);
+    await runReminders(db, now);
     expect(ours().filter((m) => m.kind === 'reminder')).toHaveLength(0);
+    // …nor once the email cap has passed, with the birthday still inside the same nudge's window
+    await runReminders(db, new Date(now.getTime() + CAP_DAYS * DAY));
+    expect(ours().filter((m) => m.kind === 'reminder')).toHaveLength(0);
+  }));
+
+  it('a festival due the same day: another family’s parent hears about their own Christmas, never about Olivia or her family', () => exclusively(db, async () => {
+    const now = CHRISTMAS_NUDGE_DAY;
+    const turns = await birthdayDue(now);
+
+    await runReminders(db, now);
+    const got = ours().filter((m) => m.kind === 'reminder');
+    // Rosie (said no) and Mallory (removed) hear nothing; Blake is here for the Blooms' own Christmas only
+    expect(got.map((m) => m.to).sort()).toEqual([email.sam, email.jo, email.blake].sort());
+
+    const linesOf = (m: MailMessage) => m.text.split('\n').filter((l) => l.startsWith('• '));
+    const blake = got.find((m) => m.to === email.blake)!;
+    expect(linesOf(blake)).toEqual([expect.stringMatching(/^• Christmas Day — in about a month, /)]);
+    const whole = JSON.stringify(blake); // subject, body, headers — all of it
+    expect(whole).not.toMatch(/Olivia|Hartley/i);
+    for (const id of [ids.oliviaId, ids.hartleyId]) expect(whole).not.toContain(id);
+
+    // …on a run where Olivia's birthday really was due: the people it's shared with did hear about it
+    for (const m of got.filter((x) => x !== blake)) {
+      expect(linesOf(m)).toEqual([expect.stringMatching(/^• Christmas Day — /), expect.stringMatching(new RegExp(`^• Olivia turns ${turns} — in about a month, `))]);
+      expect(m.subject).toBe('2 special days are coming up ✦'); // A-58: never a child's name in the subject
+      expect(m.text).not.toMatch(/Hartley/); // no family surname
+    }
   }));
 
   async function order(over: Partial<typeof orders.$inferInsert>) {
