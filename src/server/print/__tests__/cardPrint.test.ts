@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import sharp, { type OutputInfo } from 'sharp';
 import { assembleCardPrintSpread, CARD_BACK_BADGE, CARD_SPREAD, CARD_PANEL_X } from '@/server/print/cardPrint';
-import { renderCardBackBadge } from '@/server/print/cardBranding';
+import { renderCardBack } from '@/server/print/cardBranding';
 import type { ScreenedCardMessage } from '@/server/textSafety';
 
 const PANEL_W = CARD_SPREAD.widthPx / 4;
@@ -54,19 +54,21 @@ describe('card 4-panel print assembly', () => {
     expect(isGreen(at(p, centre(CARD_PANEL_X.outerFront), MIDY))).toBe(true);
   });
 
-  it('branding lands at the founder’s spot — centred along the bottom of the outer-rear panel', async () => {
-    const p = await pixels(await assembleCardPrintSpread({ design: await green(), transform: tf, span: 'front', message: null, branding: await magenta() }));
-    expect(CARD_BACK_BADGE.cxFrac).toBe(0.5); // centred left↔right on the back (founder, 19 Nov 2026)…
-    expect(CARD_BACK_BADGE.cyFrac).toBeGreaterThan(0.85); // …near the bottom
-    const badgeX = Math.round(PANEL_W * CARD_BACK_BADGE.cxFrac);
-    const badgeY = Math.round(CARD_SPREAD.heightPx * CARD_BACK_BADGE.cyFrac);
-    const [r, g, b] = at(p, badgeX, badgeY);
-    expect(r > 160 && b > 130 && g < 110).toBe(true); // magenta stand-in at the logo spot
-    expect(isWhite(at(p, centre(CARD_PANEL_X.outerRear), MIDY))).toBe(true); // rear centre stays clear
+  it('the back artwork covers the outer-rear panel, contained and centred — its mark lands where the artwork puts it', async () => {
+    // a stand-in shaped like the founder's artwork (1051×1500): a magenta mark where the real one sits, clear above
+    const standIn = await sharp({ create: { width: 1051, height: 1500, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+      .composite([{ input: { create: { width: 345, height: 252, channels: 4, background: { r: 220, g: 40, b: 200, alpha: 1 } } }, left: 352, top: 1118 }])
+      .png()
+      .toBuffer();
+    const p = await pixels(await assembleCardPrintSpread({ design: await green(), transform: tf, span: 'front', message: null, branding: standIn }));
+    const [r, g, b] = at(p, Math.round(PANEL_W * CARD_BACK_BADGE.cxFrac), Math.round(CARD_SPREAD.heightPx * CARD_BACK_BADGE.cyFrac));
+    expect(r > 160 && b > 130 && g < 110).toBe(true); // the mark, at the artwork's spot on the back
+    expect(isWhite(at(p, centre(CARD_PANEL_X.outerRear), MIDY))).toBe(true); // the back's middle stays clear
+    expect(isGreen(at(p, centre(CARD_PANEL_X.outerFront), MIDY))).toBe(true); // never over the front
   });
 
-  it('the back logo is the founder’s asset — a transparent PNG with real ink', async () => {
-    const badge = renderCardBackBadge();
+  it('the back artwork is the founder’s asset — a transparent PNG with real ink', async () => {
+    const badge = renderCardBack();
     const m = await sharp(badge).metadata();
     expect(m.format).toBe('png');
     expect(m.hasAlpha).toBe(true); // transparent surround so it composites over any back
@@ -77,20 +79,23 @@ describe('card 4-panel print assembly', () => {
     expect(ink).toBeGreaterThan(200);
   });
 
-  it('the back logo prints sharp and inside the safe area — never scaled UP, clear of the trim and the fold', async () => {
-    const badge = renderCardBackBadge();
-    const m = await sharp(badge).metadata();
-    const printedW = Math.round(PANEL_W * CARD_BACK_BADGE.widthFrac);
-    const printedH = Math.round((printedW * m.height!) / m.width!);
-    expect(m.width!).toBeGreaterThanOrEqual(printedW); // only ever shrunk → at least 300dpi at its printed size
-    // where it lands on the spread: ≥ 15px bleed + 3mm (≈35px) from every trim edge and the fold
-    const cx = PANEL_W * CARD_BACK_BADGE.cxFrac;
-    const cy = CARD_SPREAD.heightPx * CARD_BACK_BADGE.cyFrac;
+  it('the back artwork prints inside the safe area, and is scaled up no more than 1.5× (≥ 200 dpi)', async () => {
+    const art = renderCardBack();
+    const m = await sharp(art).metadata();
+    const scale = Math.min(PANEL_W / m.width!, CARD_SPREAD.heightPx / m.height!);
+    expect(scale).toBeLessThanOrEqual(1.5); // a 1530×2160 export from the founder would print at a full 300 dpi
+    // its ink, as printed on the panel: ≥ 15px bleed + 3mm (≈35px) from every trim edge and the fold
+    const { data, info } = await sharp(art).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let x0 = info.width, y0 = info.height, x1 = 0, y1 = 0;
+    for (let y = 0; y < info.height; y++) for (let x = 0; x < info.width; x++) {
+      if (data[(y * info.width + x) * 4 + 3]! > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    }
+    const offX = (PANEL_W - m.width! * scale) / 2, offY = (CARD_SPREAD.heightPx - m.height! * scale) / 2;
     const SAFE = 15 + 35;
-    expect(cx - printedW / 2).toBeGreaterThanOrEqual(SAFE);
-    expect(cx + printedW / 2).toBeLessThanOrEqual(PANEL_W - SAFE);
-    expect(cy - printedH / 2).toBeGreaterThanOrEqual(SAFE);
-    expect(cy + printedH / 2).toBeLessThanOrEqual(CARD_SPREAD.heightPx - SAFE);
+    expect(offX + x0 * scale).toBeGreaterThanOrEqual(SAFE);
+    expect(offX + (x1 + 1) * scale).toBeLessThanOrEqual(PANEL_W - SAFE);
+    expect(offY + y0 * scale).toBeGreaterThanOrEqual(SAFE);
+    expect(offY + (y1 + 1) * scale).toBeLessThanOrEqual(CARD_SPREAD.heightPx - SAFE);
   });
 
   // the logo's dark cocoa ink in the logo's box on the back
@@ -111,18 +116,18 @@ describe('card 4-panel print assembly', () => {
       .toBuffer();
 
   it('front-only card: the real logo prints on the white back', async () => {
-    const p = await pixels(await assembleCardPrintSpread({ design: await green(), transform: tf, span: 'front', message: null, branding: renderCardBackBadge() }));
+    const p = await pixels(await assembleCardPrintSpread({ design: await green(), transform: tf, span: 'front', message: null, branding: renderCardBack() }));
     expect(logoInk(p)).toBeGreaterThan(100);
   });
 
   it('full-width card: NO logo — a drawing on front and back never carries one (founder’s strict rule, 19 Nov 2026)', async () => {
-    const p = await pixels(await assembleCardPrintSpread({ design: await green(), transform: tf, span: 'full', message: null, branding: renderCardBackBadge() }));
+    const p = await pixels(await assembleCardPrintSpread({ design: await green(), transform: tf, span: 'full', message: null, branding: renderCardBack() }));
     expect(logoInk(p)).toBe(0);
     expect(isGreen(at(p, Math.round(PANEL_W * CARD_BACK_BADGE.cxFrac), Math.round(CARD_SPREAD.heightPx * CARD_BACK_BADGE.cyFrac)))).toBe(true);
   });
 
   it('full-width card with a cut-out drawing: still NO logo, even where the back is bare', async () => {
-    const p = await pixels(await assembleCardPrintSpread({ design: await seeThrough(), transform: tf, span: 'full', message: null, branding: renderCardBackBadge() }));
+    const p = await pixels(await assembleCardPrintSpread({ design: await seeThrough(), transform: tf, span: 'full', message: null, branding: renderCardBack() }));
     expect(logoInk(p)).toBe(0);
     expect(isWhite(at(p, Math.round(PANEL_W * CARD_BACK_BADGE.cxFrac), Math.round(CARD_SPREAD.heightPx * CARD_BACK_BADGE.cyFrac)))).toBe(true); // bare white back
     expect(isWhite(at(p, 60, MIDY))).toBe(true);

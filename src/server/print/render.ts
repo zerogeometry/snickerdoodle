@@ -24,7 +24,7 @@ import { DTG_GARMENT_KEYS, firmEdges } from './apparel';
 import { isDarkGarment } from '@/lib/garments';
 import { screenCardMessage } from '@/server/textSafety';
 import { assembleCardPrintSpread, CARD_SPREAD } from './cardPrint';
-import { renderCardBackBadge } from './cardBranding';
+import { renderCardBack } from './cardBranding';
 import { visibleLayerPart } from './visibleLayer';
 
 export interface RenderResult {
@@ -220,11 +220,11 @@ export async function renderPrintFile(
   // face — [ outer rear (branding) | outer front (design) | inside front (note) | inside back
   // (message) ]. The message is RE-SCREENED here (never trust the stored value) so the print can't
   // carry text the screen would reject. In-VPC like every other render; the POD egress gate is the
-  // separate downstream chokepoint. A card from a PACK is the same spread, front design only and
-  // BLANK inside — whatever was stored (packs carry no printed message).
+  // separate downstream chokepoint. A card from a PACK is the same spread, front design only, with the pack's one
+  // message inside (re-screened the same way) or blank.
   if (variantRow?.key === 'card' || variantRow?.key === CARD_PACK_KEY) {
     const fromPack = variantRow.key === CARD_PACK_KEY;
-    const screen = fromPack ? { ok: true as const, value: null } : screenCardMessage(input.message as Parameters<typeof screenCardMessage>[0]);
+    const screen = screenCardMessage(input.message as Parameters<typeof screenCardMessage>[0]);
     if (!screen.ok) throw new Error(`the card ${screen.field} can’t be printed — please reword it`);
     // the BASE COLOUR fills the outside under the design (front, + rear when full width); never the inside
     const cardGround = normalizeGround(input.ground);
@@ -233,7 +233,7 @@ export async function renderPrintFile(
       transform,
       span: !fromPack && input.cardSpan === 'full' ? 'full' : 'front',
       message: screen.value,
-      branding: renderCardBackBadge(), // the founder's Snickerdoodle logo on the outer rear
+      branding: renderCardBack(), // the founder's back-panel artwork on the outer rear (front-only cards)
       groundHex: cardGround,
     });
     outW = CARD_SPREAD.widthPx;
@@ -303,7 +303,8 @@ export async function renderPrintFile(
 }
 
 /** Bump to give every print file a new key (a render change that must not reuse old files). */
-const PRINT_FILE_REV = 1;
+// 2: the card's new back artwork (founder, 3 Dec 2026) — no order may reuse a file with the old back logo
+const PRINT_FILE_REV = 2;
 
 /**
  * The identity of an ORDER's print file: a hash of everything that changes the output — the source

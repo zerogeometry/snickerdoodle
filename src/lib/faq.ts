@@ -164,7 +164,7 @@ export const FAQ: FaqSection[] = [
       {
         id: 'cards',
         q: 'Can I make greetings cards from my child’s drawings?',
-        a: 'Yes — Snickerdoodle prints your child’s drawing on the front of a folded 7×5″ card on premium 330gsm Fedrigoni stock, with an envelope included. A single card can carry a printed message inside, or you can buy packs of 5 or 10 with a different drawing on every card, blank inside for your own words.',
+        a: 'Yes — Snickerdoodle prints your child’s drawing on the front of a folded 7×5″ card on premium 330gsm Fedrigoni stock, with an envelope included. A single card can carry a printed message inside, or you can buy packs of 5 or 10 with a different drawing on every card, blank inside for your own words or with one printed message inside every card.',
       },
       {
         id: 'add-name-message',
