@@ -15,6 +15,8 @@ import type { CardFontToken } from '@/lib/card-fonts';
  * one face — they can never disagree (and a font is NEVER silently substituted, unlike Pango/sharp).
  */
 const FONT_FILES: Record<CardFontToken, string> = {
+  // Gaegu's only face is bold (700) — the one the site shows too; registered as the family's one face
+  gaegu: '@fontsource/gaegu/files/gaegu-latin-700-normal.woff',
   caveat: '@fontsource/caveat/files/caveat-latin-400-normal.woff',
   patrick: '@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff',
   gochi: '@fontsource/gochi-hand/files/gochi-hand-latin-400-normal.woff',

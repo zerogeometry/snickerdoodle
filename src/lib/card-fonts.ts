@@ -5,7 +5,7 @@
  * token to the same font file, so the picker, the on-screen preview and the printed card can never
  * disagree. ONE source of truth.
  */
-export type CardFontToken = 'caveat' | 'patrick' | 'gochi' | 'shadows' | 'baloo' | 'candy' | 'swash' | 'elfin';
+export type CardFontToken = 'gaegu' | 'caveat' | 'patrick' | 'gochi' | 'shadows' | 'baloo' | 'candy' | 'swash' | 'elfin';
 
 export interface CardFont {
   token: CardFontToken;
@@ -18,7 +18,10 @@ export interface CardFont {
 }
 
 export const CARD_FONTS: CardFont[] = [
-  { token: 'caveat', label: 'Caveat', css: "'Caveat Variable', cursive" }, // bouncy handwriting (brand)
+  // the brand's own handwriting, first and the default (founder, 3 Dec 2026): a card's words in the same hand
+  // as its back ("keep the magic"). The bold face is the only one we ship (src/app/layout.tsx).
+  { token: 'gaegu', label: 'Gaegu', css: "'Gaegu', cursive" },
+  { token: 'caveat', label: 'Caveat', css: "'Caveat Variable', cursive" }, // bouncy handwriting
   { token: 'patrick', label: 'Patrick Hand', css: "'Patrick Hand', cursive" }, // neat, friendly hand
   { token: 'gochi', label: 'Gochi Hand', css: "'Gochi Hand', cursive" }, // chunky playful marker
   { token: 'shadows', label: 'Shadows Into Light', css: "'Shadows Into Light', cursive" }, // delicate script
@@ -32,7 +35,7 @@ export const CARD_FONTS: CardFont[] = [
 /** The fonts a picker offers: the everyday set, plus the festive ones (last) in the Christmas season. */
 export const pickerFonts = (festive: boolean): CardFont[] => CARD_FONTS.filter((f) => festive || !f.festive);
 
-export const CARD_FONT_DEFAULT: CardFontToken = 'caveat';
+export const CARD_FONT_DEFAULT: CardFontToken = 'gaegu';
 
 /** Coerce an untrusted value to a KNOWN font token (or the default) — guards what the picker
  * writes, what we persist, and what the print renderer will act on. */
