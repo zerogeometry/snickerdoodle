@@ -255,19 +255,56 @@ export function detectOpaqueBg(dataUrl: string, name: string): Promise<boolean> 
 const MAX_UPLOAD_EDGE = 4500; // px — 15in at 300dpi; the biggest frame upscales gracefully
 const REENCODE_BYTES = 8_000_000; // re-encode anything heavier than this
 
+const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1']);
+
+/** An iPhone photo (HEIC)? By its name, its type, or the file's own "ftyp" brand — Windows often hands
+ * a .heic over with no type at all, and a renamed one keeps its brand. */
+export function looksLikeHeicUpload(dataUrl: string, name: string): boolean {
+  if (/\.hei[cf]$/i.test(name) || /^data:image\/hei[cf]/i.test(dataUrl)) return true;
+  try {
+    const comma = dataUrl.indexOf(',');
+    if (comma < 0 || !/;base64$/i.test(dataUrl.slice(0, comma))) return false;
+    const head = atob(dataUrl.slice(comma + 1, comma + 1 + 24)); // the first 18 bytes
+    return head.slice(4, 8) === 'ftyp' && HEIC_BRANDS.has(head.slice(8, 12));
+  } catch {
+    return false;
+  }
+}
+
+/** A HEIC the browser can't open (Chrome/Edge/Firefox on a computer), turned into a JPEG on our own
+ * server (src/app/actions/heic.ts — nothing stored). Null when that didn't work. */
+async function heicToJpeg(dataUrl: string, name: string): Promise<string | null> {
+  try {
+    const blob = await fetch(dataUrl).then((r) => r.blob());
+    const fd = new FormData();
+    fd.append('image', blob, name || 'photo.heic');
+    const { convertHeic } = await import('@/app/actions/heic');
+    const res = await convertHeic(fd);
+    return res.ok ? res.dataUrl : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Best-effort client-side normalise. On any failure returns the input unchanged —
- * a normalise problem must never block an upload. */
+ * a normalise problem must never block an upload. An iPhone photo (HEIC) always comes out a JPEG:
+ * re-drawn here when the browser can open it (Safari), else converted on our server first. */
 export function normalizeUpload(dataUrl: string, name: string): Promise<{ dataUrl: string; name: string }> {
   const approxBytes = dataUrl.length * 0.75; // base64 → bytes
   const looksPng = /\.png$/i.test(name) || dataUrl.startsWith('data:image/png');
+  const heic = looksLikeHeicUpload(dataUrl, name);
+  const base = name.replace(/\.[^.]+$/, '') || 'drawing';
   return new Promise((resolve) => {
     const done = (d: string, n: string) => resolve({ dataUrl: d, name: n });
     const img = new Image();
-    img.onerror = () => done(dataUrl, name);
+    img.onerror = () => {
+      if (!heic) return done(dataUrl, name);
+      void heicToJpeg(dataUrl, name).then((jpeg) => (jpeg ? normalizeUpload(jpeg, `${base}.jpg`).then(resolve) : done(dataUrl, name)));
+    };
     img.onload = () => {
       try {
         const longest = Math.max(img.width, img.height);
-        if (longest <= MAX_UPLOAD_EDGE && approxBytes <= REENCODE_BYTES) return done(dataUrl, name); // small original — leave it
+        if (!heic && longest <= MAX_UPLOAD_EDGE && approxBytes <= REENCODE_BYTES) return done(dataUrl, name); // small original — leave it
         const scale = Math.min(1, MAX_UPLOAD_EDGE / longest);
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
@@ -297,7 +334,6 @@ export function normalizeUpload(dataUrl: string, name: string): Promise<{ dataUr
               }
           }
         }
-        const base = name.replace(/\.[^.]+$/, '') || 'drawing';
         if (alpha) done(canvas.toDataURL('image/png'), `${base}.png`);
         else done(canvas.toDataURL('image/jpeg', 0.92), `${base}.jpg`);
       } catch {

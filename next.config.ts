@@ -52,7 +52,7 @@ const nextConfig: NextConfig = {
   // @resvg/resvg-js ships a platform .node binary (the card's inside-message + back-badge print
   // renderer, reached via src/server/print/render.ts → the print-preview server action); sharp
   // likewise. Without this, the bundler tries to parse the .node binary and the route 500s.
-  serverExternalPackages: ['@resvg/resvg-js', 'sharp'],
+  serverExternalPackages: ['@resvg/resvg-js', 'sharp', 'heic-decode', 'libheif-js'],
   experimental: {
     // Drawings/photos are uploaded to the ingest server action as FormData. The
     // default Server Actions body limit is 1MB — far too small for real phone

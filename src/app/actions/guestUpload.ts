@@ -8,6 +8,7 @@ import { getStorageObjectGrant, resolveAssetViewer } from '@/server/assets';
 import { trimTableOnUpload } from '@/server/magic';
 import { RETENTION_DAYS } from '@/server/retention';
 import { ImageTooLargeError, MAX_UPLOAD_BYTES } from '@/storage';
+import { looksLikeHeic } from '@/storage/heic';
 import { clientIp, LIMITS, rateLimit } from '@/server/rateLimit';
 import { UPLOAD_CLAIM_COOKIE, appendClaim, signClaims, verifyClaims } from '@/server/uploadClaims';
 import {
@@ -121,7 +122,8 @@ export async function startGuestUpload(formData: FormData): Promise<GuestUploadR
   if (moderationStatus === 'BLOCKED') return { ok: false, blocked: true };
 
   await grantClaim(claimId);
-  return { ok: true, assetId, trimmed: await trimmedFor(assetId, claimId, buffer) };
+  // (an iPhone photo: the trim reads the stored JPEG — the HEIC bytes in hand are no use to it)
+  return { ok: true, assetId, trimmed: await trimmedFor(assetId, claimId, (await looksLikeHeic(buffer)) ? undefined : buffer) };
 }
 
 export type BeginUploadResult =

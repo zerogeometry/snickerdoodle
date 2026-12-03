@@ -129,6 +129,8 @@ export const LIMITS = {
   passkeySignInPerIp: { bucket: 'passkey-sign-in:ip', limit: 30, windowSec: 900, failClosed: true },
   passkeyAddPerAccount: { bucket: 'passkey-add:account', limit: 10, windowSec: 3600 },
   guestUploadPerIp: { bucket: 'upload:guest-ip', limit: 60, windowSec: 3600 },
+  // an iPhone photo turned into a JPEG the browser can show (src/app/actions/heic.ts) — a decode, nothing stored
+  heicConvertPerIp: { bucket: 'heic:ip', limit: 60, windowSec: 3600 },
   homeUploadPerAccount: { bucket: 'upload:account', limit: 120, windowSec: 3600 },
   testGatePerIp: { bucket: 'test-gate:ip', limit: 10, windowSec: 900, failClosed: true },
   mfaPerAccount: { bucket: 'mfa:account', limit: 5, windowSec: 900, failClosed: true },
