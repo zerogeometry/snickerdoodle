@@ -41,7 +41,7 @@ describe.skipIf(!URL)('multi-buy — integration', () => {
     const mug = (await loadCatalogue(db)).find((p) => p.key === 'mug')!;
     const v = mug.variants.find((x) => x.sku === 'mug')!;
     expect(v.multiBuyBps).toEqual([1500, 1500, 1500, 1500]);
-    expect(JSON.stringify(mug)).not.toMatch(/unitCost|postFirst|postExtra|930/);
+    expect(JSON.stringify(mug)).not.toMatch(/unitCost|postFirst|postExtra|\b930\b/); // whole number only: a random id can hold "930"
     expect((await getCatalogue(db)).mug).toMatchObject({ unitCostPence: 930, postFirstPence: 430, postExtraPence: 100 });
   });
 

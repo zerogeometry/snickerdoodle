@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import sharp from 'sharp';
+import sharp, { type OutputInfo } from 'sharp';
+import { decodeHeic, isHevcHeif } from './heic';
 
 export interface SanitisedImage {
   buffer: Buffer;
@@ -44,12 +45,18 @@ export async function stripExif(input: Buffer): Promise<SanitisedImage> {
     throw new ImageTooLargeError();
   });
   if (!meta.width || !meta.height || meta.width * meta.height > MAX_UPLOAD_PIXELS) throw new ImageTooLargeError();
+  // An iPhone photo (HEIC) is decoded by our own libheif (src/storage/heic.ts — sharp can't) and kept as
+  // a JPEG: it's a photo, opaque, and a 20MP PNG would be ten times the bytes for nothing.
+  if (isHevcHeif(meta)) return sanitised(await (await decodeHeic(input)).removeAlpha().jpeg({ quality: 92 }).toBuffer({ resolveWithObject: true }));
   const rotated = sharp(input, { failOn: 'none', limitInputPixels: MAX_UPLOAD_PIXELS }).rotate(); // no withMetadata() ⇒ metadata dropped
-  // A format we don't store as itself (an SVG, which is flattened; HEIF; …) is re-encoded as PNG, so
+  // A format we don't store as itself (an SVG, which is flattened; an AVIF-coded HEIF; …) is re-encoded as PNG, so
   // the stored type always says what the bytes ARE (07-B17: an SVG was labelled octet-stream).
   const keepsFormat = !!meta.format && meta.format in FORMAT_TO_MIME;
   const pipeline = keepsFormat ? rotated : rotated.png();
-  const { data: buffer, info } = await pipeline.toBuffer({ resolveWithObject: true });
+  return sanitised(await pipeline.toBuffer({ resolveWithObject: true }));
+}
+
+function sanitised({ data: buffer, info }: { data: Buffer; info: OutputInfo }): SanitisedImage {
   const contentType = FORMAT_TO_MIME[info.format] ?? 'image/png';
   return {
     buffer,
