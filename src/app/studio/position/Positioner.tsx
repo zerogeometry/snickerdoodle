@@ -39,6 +39,7 @@ import { sockSideFor, type SockSide } from '@/server/print/sockTemplates';
 import { isZoomWheel, wheelZoomFactor } from './wheelZoom';
 import { MockupPreview } from '@/ui/components/MockupPreview';
 import { TOO_MANY_COPY } from '@/lib/rateLimitCopy';
+import { askToKeep } from '@/lib/keepAsk';
 import type { StudioData } from '@/server/studio';
 
 /** The editor canvas is deliberately MUCH larger than the customize-page preview
@@ -478,6 +479,7 @@ function PositionerEditor({ data, draft = false, returnTo, focusVariantId }: Pos
       artwork,
     });
     toast('added to basket ✓');
+    void askToKeep([{ assetId: keepsake.id, preview: cutout?.url ?? null }]); // "keep this drawing too?" (src/lib/keepAsk.ts)
     router.push('/checkout');
   };
 
