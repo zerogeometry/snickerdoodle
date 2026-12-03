@@ -130,16 +130,19 @@ test.describe('jobs — run and are idempotent', () => {
     const [fam] = await sql()`select id from families where owner_account_id = ${me}`;
     const d = new Date(Date.now() + 28 * 86_400_000);
     const birthday = `2021-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
-    await sql()`insert into children (family_id, first_name, birthday, controller_account_id) values (${fam!.id}, 'Pip', ${birthday}, ${me})`;
+    const [pip] = await sql()`insert into children (family_id, first_name, birthday, controller_account_id) values (${fam!.id}, 'Pip', ${birthday}, ${me}) returning id`;
     await sql()`insert into consent_records (account_id, channel, purpose, status, basis, source) values (${me}, 'EMAIL', 'REMINDERS', 'GRANTED', 'CONSENT', 'e2e')`;
 
     const r1 = await (await request.post('/api/jobs/reminders', { headers: auth() })).json();
     expect(r1.sent).toBeGreaterThanOrEqual(1);
     const mine = await sql()`select occasion_key, offset_days from reminder_sends where account_id = ${me}`;
-    expect(mine.length).toBe(1);
+    // the job runs on the real date, so on some days this new family's own default festivals (Christmas, New
+    // Year…) are due too: those are theirs to hear about, and anything else must be the birthday, once
+    const ownFestival = (r: { occasion_key?: string }) => r.occasion_key!.startsWith(`fest:${fam!.id}:`);
+    expect(mine.filter((r) => !ownFestival(r)).map((r) => r.occasion_key)).toEqual([`child:${pip!.id}`]);
     if (hasServerLog) expect(await mailTo(email, 'reminder')).toMatch(/Pip/);
     await request.post('/api/jobs/reminders', { headers: auth() });
-    expect(await sql()`select 1 from reminder_sends where account_id = ${me}`).toHaveLength(1);
+    expect(await sql()`select 1 from reminder_sends where account_id = ${me}`).toHaveLength(mine.length); // the second run: nothing new
 
     // consent withdrawn → nothing more (a new nudge window would otherwise qualify)
     await sql()`insert into consent_records (account_id, channel, purpose, status, basis, source) values (${me}, 'EMAIL', 'REMINDERS', 'WITHDRAWN', 'CONSENT', 'e2e')`;
