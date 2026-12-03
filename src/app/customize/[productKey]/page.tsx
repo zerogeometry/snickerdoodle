@@ -19,6 +19,7 @@ import { ProductDetails } from '@/ui/components/ProductDetails';
 import { FlowHeader } from '@/ui/components/FlowHeader';
 import { gbp, shownSrc, toast, useBasket, usePlacements, useSelection, useUpload, useUploadHydrated, type CardMessage } from '@/lib/store';
 import { CardInsideOptions, CardInsidePreview, filledCardMessage } from '@/ui/components/CardInside';
+import { askToKeep } from '@/lib/keepAsk';
 import { CardSizeSelect, cardSizeHref } from '@/ui/components/CardSizeSelect';
 import { CUSHION_BACK_COLOURS, CUSHION_BACK_MATCH, CUSHION_BACK_SWATCHES, CUSHION_BACK_WHITE, CUSHION_SUEDE_BACK_HEX, MUG_SWATCH, cushionBackHex, cushionSidesForBack, cushionSupportsBack, defaultTransformFor, garmentColourFor, sizeDimsCm } from '@/lib/catalogue-view';
 import { basketLineId, selectionForLine } from '@/lib/basket-line';
@@ -569,6 +570,8 @@ function CustomizeProduct() {
       add({ id, ...fields }); // a different drawing / colour / back = its own line
       setLineQty(id, before + qty); // the dropdown's quantity (multi-buy is the server's, at checkout)
       toast(qty > 1 ? `${qty} added to basket ✓` : 'added to basket ✓');
+      // "keep this drawing too?" — once per drawing, only if it isn't kept yet (src/lib/keepAsk.ts)
+      if (activeAssetId && !(upload?.assetId === activeAssetId && upload.kept)) void askToKeep([{ assetId: activeAssetId, preview: upload?.cutout?.url ?? upload?.dataUrl }]);
     }
     router.push('/start-creating');
   };

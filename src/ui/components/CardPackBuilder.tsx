@@ -27,6 +27,7 @@ import { defaultTransformFor } from '@/lib/catalogue-view';
 import { deliveryLine } from '@/lib/delivery';
 import { gbp, shownSrc, toast, useBasket, useUpload, type CardMessage, type PackCardLine, type PlacementTransform } from '@/lib/store';
 import { CardInsideOptions, CardInsidePreview, filledCardMessage } from './CardInside';
+import { askToKeep } from '@/lib/keepAsk';
 import { CardSizeSelect, cardSizeHref, cardSizeValue, packSizeFromValue } from './CardSizeSelect';
 import { useStoredUpload } from '@/lib/useStoredUpload';
 
@@ -300,6 +301,8 @@ export function CardPackBuilder() {
     } else {
       add(line);
       toast('added to basket ✓');
+      // "keep these drawings too?" — the ones not kept yet, once each (src/lib/keepAsk.ts)
+      void askToKeep((cards as PackCardLine[]).map((c) => ({ assetId: c.assetId, preview: drawingFor(c.assetId)?.thumbUrl ?? drawingFor(c.assetId)?.imageUrl ?? null })));
     }
     router.push('/start-creating');
   };

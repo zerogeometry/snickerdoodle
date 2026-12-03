@@ -25,6 +25,7 @@ import { defaultTransformFor } from '@/lib/catalogue-view';
 import { deliveryLine } from '@/lib/delivery';
 import { gbp, shownSrc, toast, useBasket, useUpload, type PackCardLine } from '@/lib/store';
 import { useStoredUpload } from '@/lib/useStoredUpload';
+import { askToKeep } from '@/lib/keepAsk';
 
 /**
  * The dated 2027 WALL CALENDAR builder (CHRISTMAS-range-and-postage.md §5): choose A5 or A4 → put
@@ -286,6 +287,8 @@ export function CalendarBuilder() {
     } else {
       add(line);
       toast('added to basket ✓');
+      // "keep these drawings too?" — the ones not kept yet, once each (src/lib/keepAsk.ts)
+      void askToKeep(slots.filter((p): p is PackCardLine => !!p).map((p) => ({ assetId: p.assetId, preview: drawingFor(p.assetId)?.imageUrl ?? null })));
     }
     writeDraft(null);
     router.push('/start-creating');
