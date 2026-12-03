@@ -23,6 +23,10 @@ describe('card "opened out" picture — the back artwork matches the print', () 
     expect(alpha(cx - r * 1.3, cy)).toBe(0); // just beyond it, either side: clear
     expect(alpha(cx + r * 1.3, cy)).toBe(0);
     expect(alpha(W / 2 + 200, H / 2)).toBe(0); // beyond the back panel (the front): clear
-    expect(alpha(back.x0 * W + pw / 2, back.y0 * H + ph / 2)).toBe(0); // back-panel middle: clear
+    // the card's own QR code (→ /?card) sits mid-panel; the top of the panel stays clear
+    let qr = 0;
+    for (let y = back.y0 * H + ph * 0.42; y < back.y0 * H + ph * 0.58; y += 2) for (let x = back.x0 * W + pw * 0.39; x < back.x0 * W + pw * 0.61; x += 2) if (alpha(x, y) > 200) qr++;
+    expect(qr).toBeGreaterThan(200);
+    expect(alpha(back.x0 * W + pw / 2, back.y0 * H + ph * 0.2)).toBe(0);
   });
 });

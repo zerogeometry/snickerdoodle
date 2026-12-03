@@ -319,13 +319,14 @@ function GiftLoop({ w }: { w: WeekInsights }) {
   const [c, p] = [w.current.summary, w.previous.summary];
   const vs = w.pair.vsLabel;
   return (
-    <Section id="gift" title="the gift loop" intro="links families sent to grandparents and friends, and what came of them.">
+    <Section id="gift" title="the gift loop" intro="links families sent to grandparents and friends, cards that went out with our code on the back, and what came of them.">
       <Stats>
         <AdminStat label="gift links made" value={count(c.giftLinksMade)} note={compareNote(c.giftLinksMade, p.giftLinksMade, vs)} />
         <AdminStat label="links bought from" value={percent(c.giftLinkBoughtRate)} note={c.giftLinksMade ? `of this week's links, so far · ${rateThen(p.giftLinkBoughtRate, vs)}` : 'no links made yet'} />
         <AdminStat label="gift-link orders" value={count(c.giftLinkOrders)} note={compareNote(c.giftLinkOrders, p.giftLinkOrders, vs)} />
         <AdminStat label="buyers who joined" value={percent(c.giftBuyersJoinedRate)} note={c.giftBuyers ? `of ${plural(c.giftBuyers, 'gift-link buyer')} · ${rateThen(p.giftBuyersJoinedRate, vs)}` : 'no gift-link buyers yet'} />
         <AdminStat label="relatives joined" value={count(c.familyJoins)} note={compareNote(c.familyJoins, p.familyJoins, vs)} />
+        <AdminStat label="card QR scans" value={count(w.current.cardScans)} note={<>the code on the back of a card · {compareNote(w.current.cardScans, w.previous.cardScans, vs)}</>} />
       </Stats>
     </Section>
   );

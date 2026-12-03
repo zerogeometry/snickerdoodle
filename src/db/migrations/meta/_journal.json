@@ -449,6 +449,13 @@
       "when": 1795712714146,
       "tag": "0063_split_phone_case_order",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796334158620,
+      "tag": "0064_qr_scans",
+      "breakpoints": true
     }
   ]
 }

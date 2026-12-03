@@ -1373,3 +1373,15 @@ export const opsAlerts = pgTable('ops_alerts', {
   /** A person dealt with it ("done" on the Today screen): it stays off the list until the problem changes. */
   handledAt: timestamp('handled_at', { withTimezone: true }),
 });
+
+/** How many times a printed QR code was scanned, per London day (3 Dec 2026: the code on the back of a card →
+ * snickerdoodle.co.uk/?card). A plain daily total per code — no cookie, no IP, nothing about the person. */
+export const qrScans = pgTable(
+  'qr_scans',
+  {
+    day: date('day').notNull(),
+    code: text('code').notNull(),
+    scans: integer('scans').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.code] })],
+);

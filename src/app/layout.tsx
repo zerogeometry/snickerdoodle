@@ -24,6 +24,7 @@ import { brandFiles, brandSeason, drawBrandFiles } from '@/lib/brand';
 import { DrawAppBubble } from '@/ui/components/DrawAppBubble';
 import { Toaster } from '@/ui/components/Toaster';
 import { CookieBanner } from '@/ui/components/CookieBanner';
+import { QrScanBeacon } from '@/ui/components/QrScanBeacon';
 import { TestSiteBanner } from '@/ui/components/TestSiteBanner';
 import { UploadSession } from '@/ui/components/UploadSession';
 import { BasketSync } from '@/ui/components/BasketSync';
@@ -86,6 +87,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <TestSiteBanner />
         {children}
         <Toaster />
+        <QrScanBeacon />
         <MotionTaps />
         {/* a picture the background safety check held: tell them, wherever they have got to */}
         <ScreeningNotice />
