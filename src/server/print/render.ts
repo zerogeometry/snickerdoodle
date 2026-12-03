@@ -304,7 +304,8 @@ export async function renderPrintFile(
 
 /** Bump to give every print file a new key (a render change that must not reuse old files). */
 // 2: the card's new back artwork (founder, 3 Dec 2026) — no order may reuse a file with the old back logo
-const PRINT_FILE_REV = 2;
+// 3: the back with the card's own QR code → /?card (founder, 3 Dec 2026), at a full 300 dpi
+const PRINT_FILE_REV = 3;
 
 /**
  * The identity of an ORDER's print file: a hash of everything that changes the output — the source
