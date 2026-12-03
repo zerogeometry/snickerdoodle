@@ -77,12 +77,13 @@ describe('a pack line in the basket: its qty is how many packs (founder, 26 Nov 
 });
 
 describe('orderItemsFor — what the order action receives', () => {
-  it('sends a pack as its sku + qty 1 + its cards, without price, artwork or display-only fields', () => {
+  it('sends a pack as its sku + how many packs + its cards, without price, artwork or display-only fields', () => {
     const pack = { ...cardPackLine({ id: 'pack-1', variant: FIVE, packSize: 5, cards: [cardOf('a', { sourceObjectId: 'cut' }), ...['b', 'c', 'd', 'e'].map((x) => cardOf(x))], previewVariantId: 'card-var' }), qty: 1 };
-    const [sent] = orderItemsFor([{ ...pack, qty: 4 }]); // even a corrupted qty goes out as 1
+    // four packs in the basket (its − / +): the checkout quotes four, so the order asks for four, not one
+    const [sent] = orderItemsFor([{ ...pack, qty: 4 }]);
     expect(sent).toEqual({
       productKey: 'cardPack',
-      qty: 1,
+      qty: 4,
       cards: [{ assetId: 'a', transform: COVER, sourceObjectId: 'cut' }, ...['b', 'c', 'd', 'e'].map((x) => ({ assetId: x, transform: COVER }))],
     });
   });
