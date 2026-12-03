@@ -7,7 +7,7 @@ import { Chip } from '@/ui/primitives/Chip';
 import { Icon } from '@/ui/primitives/Icon';
 import { Modal } from '@/ui/primitives/Modal';
 import { ProductGrid } from './ProductGrid';
-import { filterCatalogue, groupOf } from '@/lib/catalogue-view';
+import { filterCatalogue, groupOf, showsAsTile } from '@/lib/catalogue-view';
 import { gbp, type Upload } from '@/lib/store';
 import type { CatalogueProduct } from '@/server/catalogue';
 
@@ -55,7 +55,7 @@ export function FullCatalogueModal({
   }, [open]);
 
   const categories = useMemo(
-    () => ['all', ...new Set(products.filter((p) => p.category !== 'ADDON').map((p) => groupOf(p.category)))],
+    () => ['all', ...new Set(products.filter(showsAsTile).map((p) => groupOf(p.category)))],
     [products],
   );
   const shown = useMemo(

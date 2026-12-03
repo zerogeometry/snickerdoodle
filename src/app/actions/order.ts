@@ -37,6 +37,8 @@ export async function placeOrderAction(input: {
     cards?: { assetId: string; transform: RawTransform; sourceObjectId?: string }[];
     /** A card PACK line: its one base colour (untrusted — normalised in placeOrder). */
     ground?: string;
+    /** A card PACK line: ONE inside message for every card (untrusted — screened + normalised in placeOrder). */
+    message?: unknown;
     /** A CALENDAR line: its pages (cover + months; null = not chosen). Re-filled + checked server-side. */
     pages?: ({ assetId: string; transform: RawTransform; sourceObjectId?: string } | null)[];
     /** A MULTI PHOTO FRAME line: a drawing per square (null = not chosen). Re-filled + checked server-side. */
@@ -77,6 +79,7 @@ export async function placeOrderAction(input: {
     ...(Array.isArray(i.cards)
       ? {
           ...(typeof i.ground === 'string' ? { ground: i.ground } : {}),
+          ...(i.message != null ? { message: i.message } : {}), // untrusted — screened in placeOrder
           cards: i.cards.slice(0, MAX_PACK_CARDS).map((c) => ({
             assetId: String(c?.assetId),
             transform: c?.transform ?? {},

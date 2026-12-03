@@ -4,8 +4,8 @@
  * The lockup master (6336×2688, transparent) gives the header logo, the share card, the badges AND
  * the icon face (cropped from it, so install icons are crisp at 512px — the founder's favicon.png is
  * only 200px and is used for nothing bigger than its own size).
- * Writes into public/brand and public/favicon.ico. Re-run after a new master. (The printed card-back
- * badge comes from scripts/brand/build-card-back-badge.mjs, from the everyday brand-assets logo.)
+ * Writes into public/brand and public/favicon.ico. Re-run after a new master. (The printed card back is the
+ * founder's own artwork, src/server/print/assets/card-back.png, not built here.)
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -104,8 +104,8 @@ icoPngs.forEach((png, i) => {
 writeFileSync(path.join(ROOT, 'public', 'favicon.ico'), Buffer.concat([header, ...icoPngs]));
 console.log('public/favicon.ico  16/32/48');
 
-// ── the badge: the lockup on a cream disc (site badge). The printed card's back mark is NOT built here
-// any more — scripts/brand/build-card-back-badge.mjs builds it from the everyday brand-assets logo. ──
+// ── the badge: the lockup on a cream disc (site badge). The printed card's back is NOT built here: it is the
+// founder's own artwork, src/server/print/assets/card-back.png. ──
 async function badge(size) {
   const disc = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2 - 0.5}" fill="#FFFBF2"/></svg>`,

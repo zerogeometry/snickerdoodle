@@ -470,13 +470,13 @@ export const basketSubtotal = (items: BasketItem[]) => items.reduce((n, i) => n 
  * The basket as the order action receives it: product keys (the variant sku when chosen) + qty, and
  * WHICH drawings — never a price. A personalised line folds its per-print details (cushion back,
  * card inside message, span) into `artwork`; a card PACK sends how many packs (its qty) + its `cards`
- * (+ its one base colour) instead, a CALENDAR its 13 `pages`, and a MULTI PHOTO FRAME its `slots` (one per square).
+ * (+ its one base colour and its one inside message) instead, a CALENDAR its 13 `pages`, and a MULTI PHOTO FRAME its `slots` (one per square).
  */
 export function orderItemsFor(items: BasketItem[]) {
   return items.map((i) => {
     const productKey = i.sku ?? i.product;
     // qty = how many packs (founder, 26 Nov 2026): the checkout quotes them all, so the order must ask for them all
-    if (isPackLine(i)) return { productKey, qty: i.qty, ...(i.ground ? { ground: i.ground } : {}), cards: (i.cards ?? []).map((c) => ({ assetId: c.assetId, transform: c.transform, ...(c.sourceObjectId ? { sourceObjectId: c.sourceObjectId } : {}) })) };
+    if (isPackLine(i)) return { productKey, qty: i.qty, ...(i.ground ? { ground: i.ground } : {}), ...(i.message ? { message: i.message } : {}), cards: (i.cards ?? []).map((c) => ({ assetId: c.assetId, transform: c.transform, ...(c.sourceObjectId ? { sourceObjectId: c.sourceObjectId } : {}) })) };
     if (isBundleLine(i)) return { productKey, qty: 1, bundle: i.bundle ?? null };
     if (isCalendarLine(i) && i.pages?.length) return { productKey, qty: i.qty, pages: i.pages.map((p) => ({ assetId: p.assetId, transform: p.transform, ...(p.sourceObjectId ? { sourceObjectId: p.sourceObjectId } : {}) })) };
     if (isFrameGridLine(i) && i.slots?.length) return { productKey, qty: i.qty, slots: i.slots.map((p) => ({ assetId: p.assetId, transform: p.transform, ...(p.sourceObjectId ? { sourceObjectId: p.sourceObjectId } : {}) })) };

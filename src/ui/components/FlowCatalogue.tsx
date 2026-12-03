@@ -22,7 +22,7 @@ import { ChristmasPromise } from './ChristmasPromise';
 import { instantContext, mockupKey, prefetchContexts, RANGE_GROUP, rangeGroups, revealRange, whenPainted, type RangeReveal } from '@/lib/mockupPrefetch';
 import { ensureUploadAsset, isIngesting, useKeepDrawing } from '@/ui/components/useKeepDrawing';
 import { basketLineId } from '@/lib/basket-line';
-import { defaultPlacementFor, displayGround, groupOf, isLineOfSku, productQtyInBasket, resolveDisplayVariant, splitCatalogue } from '@/lib/catalogue-view';
+import { defaultPlacementFor, displayGround, groupOf, isLineOfSku, productQtyInBasket, resolveDisplayVariant, showsAsTile, splitCatalogue } from '@/lib/catalogue-view';
 import { colourName, GROUND_NOUN, isPatternProduct } from '@/lib/patterns';
 import { isCardPackKey } from '@/lib/card-packs';
 import { isCalendarKey } from '@/lib/calendar';
@@ -190,10 +190,10 @@ export function FlowCatalogue({
 
   // flat mode (the standalone /catalogue page): category chips over one grid
   const flatCategories = useMemo(
-    () => ['all', ...new Set(products.filter((p) => p.category !== 'ADDON').map((p) => groupOf(p.category)))],
+    () => ['all', ...new Set(products.filter(showsAsTile).map((p) => groupOf(p.category)))],
     [products],
   );
-  const flatShown = useMemo(() => products.filter((p) => p.category !== 'ADDON' && (category === 'all' || groupOf(p.category) === category)), [products, category]);
+  const flatShown = useMemo(() => products.filter((p) => showsAsTile(p) && (category === 'all' || groupOf(p.category) === category)), [products, category]);
 
   // ── The REVEAL (src/lib/mockupPrefetch.ts): every tile draws the drawing on its product at once, in
   // the browser, and the server's photos follow in the order the tiles are shown. The range tiles, in

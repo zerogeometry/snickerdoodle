@@ -16,12 +16,10 @@ import type { ScreenedCardMessage } from '@/server/textSafety';
  */
 export const CARD_SPREAD = { widthPx: 6120, heightPx: 2160 } as const;
 const PANEL_W = CARD_SPREAD.widthPx / 4; // 1530 — even quarters
-// The Snickerdoodle back logo's width + centre on the outer-rear panel: CENTRED along the bottom
-// (founder, 19 Nov 2026 — was bottom-left on a cream disc). ≈23mm wide × 8.5mm tall, its bottom edge
-// ≈8mm above the trim. Fractions of the back PANEL — the on-screen "opened out" card (seedMockups)
-// places the same logo with the same numbers, so the picture and the print agree.
-export const CARD_BACK_BADGE = { widthFrac: 0.18, cxFrac: 0.5, cyFrac: 0.92 } as const;
-const BADGE = CARD_BACK_BADGE;
+// The back artwork (founder, 3 Dec 2026: cardBranding.ts) is drawn over the WHOLE outer-rear panel, contained and
+// centred. Where its mark (logo + "keep the magic" + web address) then sits, as fractions of the panel — for checks
+// and docs only; the artwork itself decides it.
+export const CARD_BACK_BADGE = { widthFrac: 0.32, cxFrac: 0.5, cyFrac: 0.83 } as const;
 const H = CARD_SPREAD.heightPx;
 const REQUIRED_DPI = 300;
 
@@ -61,8 +59,8 @@ export interface CardPrintInput {
   span: 'front' | 'full';
   /** The SCREENED inside message, or null for a blank (write-by-hand) inside. */
   message: ScreenedCardMessage | null;
-  /** Snickerdoodle back logo (PNG with alpha), centred along the bottom of the outer-rear panel —
-   * FRONT-ONLY cards only: a card whose drawing spans front and back carries NO logo (founder's strict
+  /** The back-panel artwork (PNG with alpha, the panel's shape), drawn over the whole outer-rear panel —
+   * FRONT-ONLY cards only: a card whose drawing spans front and back carries NO back artwork (founder's strict
    * rule, 19 Nov 2026), whatever is passed here. Optional. */
   branding?: Buffer | null;
   /** The card's BASE COLOUR (#rrggbb, already normalised) — fills the OUTSIDE under the design: the
@@ -92,16 +90,14 @@ export async function assembleCardPrintSpread(input: CardPrintInput): Promise<Bu
     layers.push({ input: await placeDesign(design, transform, PANEL_W, faceHex), left: CARD_PANEL_X.outerFront, top: 0 });
   }
 
-  // BACK logo — the Snickerdoodle mark centred along the bottom of the outer rear, on FRONT-ONLY cards.
-  // STRICT RULE (founder, 19 Nov 2026): when the drawing spans front and back there is NO logo at all.
+  // BACK — the founder's back-panel artwork over the whole outer rear (contained, centred), on FRONT-ONLY cards.
+  // STRICT RULE (founder, 19 Nov 2026): when the drawing spans front and back there is NO back artwork at all.
   if (branding && span === 'front') {
-    const badge = await sharp(branding).resize(Math.round(PANEL_W * BADGE.widthFrac), null, { fit: 'inside' }).png().toBuffer();
-    const bm = await sharp(badge).metadata();
-    layers.push({
-      input: badge,
-      left: CARD_PANEL_X.outerRear + Math.round(PANEL_W * BADGE.cxFrac - (bm.width ?? 0) / 2),
-      top: Math.round(H * BADGE.cyFrac - (bm.height ?? 0) / 2),
-    });
+    const back = await sharp(branding)
+      .resize(PANEL_W, H, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 }, kernel: 'lanczos3' })
+      .png()
+      .toBuffer();
+    layers.push({ input: back, left: CARD_PANEL_X.outerRear, top: 0 });
   }
 
   // INSIDE — the note on inside-front (facing/left), the greeting/message/signature on inside-back.

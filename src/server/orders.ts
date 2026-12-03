@@ -70,10 +70,13 @@ export interface PlaceLine {
   productKey: string;
   qty: number;
   artwork?: { assetId: string; transform: RawTransform; sourceObjectId?: string; back?: string; ground?: string; message?: unknown; cardImageSpan?: string };
-  /** A CARD PACK line only: its N cards (which drawing + placement each). Blank inside, front only. */
+  /** A CARD PACK line only: its N cards (which drawing + placement each). Front only. */
   cards?: Array<{ assetId: string; transform: RawTransform; sourceObjectId?: string }>;
   /** A CARD PACK line only: the pack's ONE base colour (untrusted; every card line gets it, normalised). */
   ground?: string;
+  /** A CARD PACK line only: ONE inside message for every card (untrusted; screened like a single card's, then
+   * frozen on every card line). None = blank inside. */
+  message?: unknown;
   /** A CALENDAR line only: its pages in order (0 = the cover, 1–12 = January…December); a null page
    * is "not chosen" and is filled by repeating the chosen drawings (src/lib/calendar.ts). */
   pages?: Array<{ assetId: string; transform: RawTransform; sourceObjectId?: string } | null>;
@@ -273,7 +276,8 @@ export async function placeOrder(
       back: normalizeCushionBack(art.back), // coerced to a known token or null
       // base colour: #rrggbb on an edge-to-edge product (incl. a card / every card of a pack), else null (white)
       ground: isGroundProduct(productKey) ? normalizeGround(art.ground) : null, // edge-to-edge products only; #rrggbb or none
-      // A card in a PACK is blank inside, front only — whatever the request says.
+      // blankCard: no printed message, front only — whatever the request says. (A PACK's cards carry the pack's
+      // one message, screened here like a single card's, and are always front only: no cardImageSpan is passed.)
       message: opts.blankCard
         ? null
         : (() => {
@@ -382,7 +386,7 @@ export async function placeOrder(
       const groups = expandCardPack(priced.unitPricePence, packSize, line.cards ?? [], line.ground, priced.qty);
       const prepared: Array<{ art: PreparedArt; qty: number; unitPricePence: number; linePence: number }> = [];
       for (const g of groups) {
-        const art = await prepareArtwork({ assetId: g.card.assetId, transform: g.card.transform, sourceObjectId: g.card.sourceObjectId ?? undefined, ground: g.ground ?? undefined }, line.productKey, variantId, { blankCard: true });
+        const art = await prepareArtwork({ assetId: g.card.assetId, transform: g.card.transform, sourceObjectId: g.card.sourceObjectId ?? undefined, ground: g.ground ?? undefined, message: line.message }, line.productKey, variantId);
         if (art === 'too-small') return { ok: false, reason: 'too-small', productKey: line.productKey };
         if (!art) throw new Error('card pack has no print template');
         prepared.push({ art, qty: g.qty, unitPricePence: g.unitPricePence, linePence: g.linePence });

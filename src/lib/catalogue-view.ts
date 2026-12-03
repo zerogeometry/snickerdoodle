@@ -352,7 +352,7 @@ export function splitCatalogue(
   products: CatalogueProduct[],
   items: BasketItem[],
 ): { picks: CatalogueProduct[]; popular: CatalogueProduct[] } {
-  const sellable = products.filter((p) => p.category !== 'ADDON');
+  const sellable = products.filter(showsAsTile);
   const popular = spaceOutFlatPinned(sellable.filter(isPopular).sort((a, b) => a.popularRank! - b.popularRank!));
   const popularKeys = new Set(popular.map((p) => p.key));
   const picks = sellable.filter((p) => !popularKeys.has(p.key) && productQtyInBasket(items, p) > 0);
@@ -366,6 +366,14 @@ const GROUP: Record<string, string> = {
 };
 export const groupOf = (category: string): string => GROUP[category] ?? 'gifts';
 
+/**
+ * Products with no tile of their own: the card PACK is chosen from the greetings card's Size dropdown (one card
+ * page, founder 3 Dec 2026), so the range shows ONE card tile. Still a product: its own page, price and basket line.
+ */
+export const NO_TILE: ReadonlySet<string> = new Set(['cardPack']);
+/** A product the catalogue shows as a tile (sellable, and not folded into another product's page). */
+export const showsAsTile = (p: { key: string; category: string }): boolean => p.category !== 'ADDON' && !NO_TILE.has(p.key);
+
 /** Case-insensitive AND-search over a product's shopper-visible text. */
 export function matchesQuery(p: CatalogueProduct, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -376,5 +384,5 @@ export function matchesQuery(p: CatalogueProduct, query: string): boolean {
 
 /** The full browsable catalogue (all sellable products), filtered by the search query. */
 export function filterCatalogue(products: CatalogueProduct[], query: string): CatalogueProduct[] {
-  return spaceOutFlat(products.filter((p) => p.category !== 'ADDON' && matchesQuery(p, query)));
+  return spaceOutFlat(products.filter((p) => showsAsTile(p) && matchesQuery(p, query)));
 }

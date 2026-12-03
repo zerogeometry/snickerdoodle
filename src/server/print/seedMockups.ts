@@ -12,8 +12,7 @@ import { buildFrameLayout, frameLayoutDir } from './frameLayout';
 import { frameGridOf, MULTI_PHOTO_FRAME_KEY } from '@/lib/multi-photo-frame';
 import { BUNDLE_KEY } from '@/lib/christmas-bundle';
 import { drawPhoneCase } from '@/server/print/phoneCaseMockup';
-import { renderCardBackBadge } from './cardBranding';
-import { CARD_BACK_BADGE } from './cardPrint';
+import { renderCardBack } from './cardBranding';
 import { traceCaseTemplate, type TracedCase } from '@/server/print/phoneCaseTemplate';
 import { PHONE_MODELS, type CaseFinish, type CaseGrade } from '@/lib/phone-cases';
 
@@ -1476,27 +1475,26 @@ async function alphaBox(buf: Buffer): Promise<Box> {
 // Founder-authored CARD "Outside Open" — the flat unfolded outside (a display VIEW, not the print).
 // background → shadow → printmap-back (left panel) → printmap-front (right panel) = the white card;
 // the child's image covers either the FRONT panel ('front') or the whole spread across the fold
-// ('full'); the Snickerdoodle back logo shows on the front-only view only (full-width cards carry none).
-// The badge is the PRINT's own (cardBranding.ts), placed on the back panel with the print's numbers —
+// ('full'); the printed back artwork shows on the front-only view only (full-width cards carry none).
+// It is the PRINT's own (cardBranding.ts), over the back panel exactly as the print places it —
 // no longer the folder's snicker-overlay.png (the old logo), so the picture shows what gets printed.
 function layeredCardOutsideDir(): string | null {
   const dir = path.join(LAYERED, 'card', 'Outside Open');
   const has = (f: string) => existsSync(path.join(dir, f));
   return has('background.png') && has('shadow.png') && has('printmap-back.png') && has('printmap-front.png') ? dir : null;
 }
-/** A W×H see-through overlay with the printed card-back badge on the back panel (`back`, fractions of
- * the picture) — the same spot and size, relative to the panel, as assembleCardPrintSpread prints it. */
+/** A W×H see-through overlay with the printed card BACK artwork over the back panel (`back`, fractions of the
+ * picture) — contained and centred on the panel exactly as assembleCardPrintSpread prints it. */
 export async function cardBackBadgeOverlay(W: number, H: number, back: Box): Promise<Buffer> {
-  const panelW = (back.x1 - back.x0) * W;
-  const panelH = (back.y1 - back.y0) * H;
-  const badge = await sharp(renderCardBackBadge()).resize(Math.round(panelW * CARD_BACK_BADGE.widthFrac), null, { fit: 'inside', kernel: 'lanczos3' }).png().toBuffer();
-  const bm = await sharp(badge).metadata();
+  const x0 = Math.round(back.x0 * W), y0 = Math.round(back.y0 * H);
+  const panelW = Math.max(1, Math.round(back.x1 * W) - x0);
+  const panelH = Math.max(1, Math.round(back.y1 * H) - y0);
+  const art = await sharp(renderCardBack())
+    .resize(panelW, panelH, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 }, kernel: 'lanczos3' })
+    .png()
+    .toBuffer();
   return sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .composite([{
-      input: badge,
-      left: Math.round(back.x0 * W + panelW * CARD_BACK_BADGE.cxFrac - (bm.width ?? 0) / 2),
-      top: Math.round(back.y0 * H + panelH * CARD_BACK_BADGE.cyFrac - (bm.height ?? 0) / 2),
-    }])
+    .composite([{ input: art, left: x0, top: y0 }])
     .png()
     .toBuffer();
 }

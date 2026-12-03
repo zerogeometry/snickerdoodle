@@ -1,7 +1,7 @@
 /**
  * Greetings-card MULTIPACKS (founder, 2026-10-21): a pack of 5 (£12) or 10 (£21) of the 7×5″ card,
- * each card with its own drawing on the front (or the same one repeated) and the inside left BLANK
- * for the buyer to write in — no printed message on a pack.
+ * each card with its own drawing on the front (or the same one repeated). Inside: BLANK for the buyer to write in,
+ * or ONE printed message in every card (founder, 3 Dec 2026), screened like a single card's.
  *
  * In the basket a pack is ONE priced line that carries its N cards; its qty is how many packs (founder, 26 Nov 2026). At order time the server
  * splits it into one order line per distinct card design (qty = how many times it repeats), each at
