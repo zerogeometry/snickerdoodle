@@ -6,9 +6,10 @@ import { Button } from '@/ui/primitives/Button';
 import { Chip } from '@/ui/primitives/Chip';
 import { Icon } from '@/ui/primitives/Icon';
 import { Modal } from '@/ui/primitives/Modal';
-import { ProductGrid } from './ProductGrid';
+import { ProductGrid, tileMockupInputs } from './ProductGrid';
 import { filterCatalogue, groupOf, showsAsTile } from '@/lib/catalogue-view';
-import { gbp, type Upload } from '@/lib/store';
+import { prefetchContexts } from '@/lib/mockupPrefetch';
+import { gbp, usePlacements, useSelection, type Upload } from '@/lib/store';
 import type { CatalogueProduct } from '@/server/catalogue';
 
 /**
@@ -41,7 +42,8 @@ export function FullCatalogueModal({
   onAdd: (p: CatalogueProduct) => void;
   onSub: (p: CatalogueProduct) => void;
   onCustomize: (p: CatalogueProduct) => void;
-  onZoom: (p: CatalogueProduct) => void;
+  /** absent = no enlarge (before there's a drawing, there's nothing of theirs to enlarge) */
+  onZoom?: (p: CatalogueProduct) => void;
 }) {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
@@ -53,6 +55,22 @@ export function FullCatalogueModal({
       setCat('all');
     }
   }, [open]);
+
+  // The plain product photos (and instant-preview photos) for every tile in here — the same variant each
+  // tile shows. With no drawing yet, the plain products are the tiles (founder, 28 Nov 2026).
+  useEffect(() => {
+    if (!open) return;
+    const sel = useSelection.getState().selections;
+    const placed = usePlacements.getState().placements;
+    void prefetchContexts(
+      products
+        .filter((p) => p.category !== 'ADDON')
+        .map((p) => {
+          const i = tileMockupInputs(p, upload, sel[p.key], upload?.assetId ? placed[`${upload.assetId}-${p.key}`] : undefined);
+          return { variantId: i.variantId, view: i.view };
+        }),
+    );
+  }, [open, products, upload]);
 
   const categories = useMemo(
     () => ['all', ...new Set(products.filter(showsAsTile).map((p) => groupOf(p.category)))],

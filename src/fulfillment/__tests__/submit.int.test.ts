@@ -559,6 +559,31 @@ describe.skipIf(!DB || !S3)('POD submission — gate → frozen spec → exactly
     expect((await orderRow(orderId)).submitError).toBeNull();
   });
 
+  it('a slow order counts as stalled after 72 hours, weekends not counted; a problem at Prodigi counts at once', async () => {
+    const { orderId } = await paidOrder('framedPrint');
+    await renderUntilReady(orderId);
+    let status: ProdigiOrder['status'] = { stage: 'InProgress', issues: [] };
+    const transport = fakeTransport({ getOrder: (id) => ({ id, status }) });
+    await submitReadyOrders(db, { env: SANDBOX, transport, onlyOrderIds: [orderId] });
+    const sentAt = (iso: string) => db.update(orders).set({ claimedAt: new Date(iso) }).where(eq(orders.id, orderId));
+    const stalledAt = async (iso: string) => (await syncSubmittedOrders(db, { transport, onlyOrderIds: [orderId], now: new Date(iso) })).stalled;
+
+    await sentAt('2026-11-26T21:20:00Z'); // Thursday night, as it happened
+    expect(await stalledAt('2026-11-30T09:43:00Z')).toBe(0); // Monday: 84 hours on the clock, 36 without the weekend
+    expect(await stalledAt('2026-12-01T21:19:00Z')).toBe(0);
+    expect(await stalledAt('2026-12-01T21:21:00Z')).toBe(1);
+
+    await sentAt('2026-11-23T09:00:00Z'); // no weekend in the way: 72 hours, as before
+    expect(await stalledAt('2026-11-26T08:59:00Z')).toBe(0);
+    expect(await stalledAt('2026-11-26T09:01:00Z')).toBe(1);
+
+    // a problem Prodigi reports is never held back, even on a Saturday an hour after it was sent
+    await sentAt('2026-11-28T10:00:00Z');
+    expect(await stalledAt('2026-11-28T11:00:00Z')).toBe(0);
+    status = { stage: 'InProgress', issues: [{ errorCode: 'items.assets.FailedToDownload', description: 'could not download' }] };
+    expect(await stalledAt('2026-11-28T11:00:00Z')).toBe(1);
+  });
+
   it('releases BLOCKED_GATE artwork when the gate turns green (the promised sweep)', async () => {
     const { orderId } = await paidOrder('framedPrint', 'DRAWING');
     await renderUntilReady(orderId);

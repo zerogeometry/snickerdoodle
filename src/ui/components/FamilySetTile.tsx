@@ -78,7 +78,9 @@ export function FamilySetTile({
     const t = setTimeout(() => setGaveUp(reqKey), 8000);
     return () => clearTimeout(t);
   }, [reqKey]);
-  const shown = !!reqKey && ((painted.key === reqKey && painted.tees.size === 4) || gaveUp === reqKey);
+  // no drawing yet: the four plain tees, straight away (founder, 28 Nov 2026)
+  const plain = !upload?.assetId;
+  const shown = plain || (!!reqKey && ((painted.key === reqKey && painted.tees.size === 4) || gaveUp === reqKey));
 
   if (!adult || !kids) return null;
 
@@ -100,6 +102,7 @@ export function FamilySetTile({
         px={128}
         lazy={lazy}
         placeholder={false}
+        standIn={plain}
         instant={instantSrc && upload?.aspect ? { src: instantSrc, aspect: upload.aspect } : null}
         onNear={onNear}
         onPainted={() => teePainted(i)}
