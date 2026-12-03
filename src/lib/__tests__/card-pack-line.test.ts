@@ -3,8 +3,8 @@ import { cardPackLine, newPackLineId, packLineBase, packLineId } from '@/lib/car
 import { orderItemsFor, useBasket, type BasketItem, type PackCardLine } from '@/lib/store';
 
 /**
- * The card PACK basket line (D22): ONE line, qty fixed at 1, carrying its N cards — and the order
- * payload sends WHICH drawings only (never a price), as `{ productKey, qty: 1, cards }`.
+ * The card PACK basket line (D22): ONE line (qty = how many packs), carrying its N cards and optionally ONE inside
+ * message — and the order payload sends WHICH drawings only (never a price), as `{ productKey, qty, cards, message? }`.
  */
 const COVER = { scale: 1, offsetX: 0, offsetY: 0, rotationDeg: 0 };
 const cardOf = (assetId: string, over: Partial<PackCardLine> = {}): PackCardLine => ({ assetId, transform: COVER, ...over });
@@ -20,7 +20,18 @@ describe('cardPackLine — the basket line shape', () => {
     expect(line).toMatchObject({ id: 'pack-1', name: 'doodle card pack', product: 'cardPack', sku: 'cardPack', variantId: 'var-5', pricePence: 1200, sub: '5 cards · blank inside', previewVariantId: 'card-var' });
     expect(line.cards).toEqual(cards);
     expect(line).not.toHaveProperty('artwork'); // a pack is never a single-artwork line
-    expect(line).not.toHaveProperty('message'); // blank inside — no printed message
+    expect(line.message).toBeUndefined(); // blank inside — no printed message
+  });
+
+  it('carries ONE inside message for every card (founder, 3 Dec 2026), and says so on the line', () => {
+    const message = { greeting: 'Merry Christmas!', message: 'love from all of us', signature: 'the Hartleys x', note: '', font: 'caveat', fontScale: 1 };
+    const line = cardPackLine({ id: 'pack-1', variant: FIVE, packSize: 5, cards: ['a', 'b', 'c', 'd', 'e'].map((x) => cardOf(x)), message });
+    expect(line.message).toEqual(message);
+    expect(line.sub).toBe('5 cards · with a message');
+    // an edit back to blank clears it (the key is always there, like the colour)
+    const blank = cardPackLine({ id: 'pack-1', variant: FIVE, packSize: 5, cards: ['a', 'b', 'c', 'd', 'e'].map((x) => cardOf(x)), message: null });
+    expect(blank).toHaveProperty('message', undefined);
+    expect(blank.sub).toBe('5 cards · blank inside');
   });
 
   it('refuses a pack with the wrong number of cards', () => {
@@ -77,14 +88,25 @@ describe('a pack line in the basket: its qty is how many packs (founder, 26 Nov 
 });
 
 describe('orderItemsFor — what the order action receives', () => {
-  it('sends a pack as its sku + qty 1 + its cards, without price, artwork or display-only fields', () => {
+  it('sends a pack as its sku + how many packs + its cards, without price, artwork or display-only fields', () => {
     const pack = { ...cardPackLine({ id: 'pack-1', variant: FIVE, packSize: 5, cards: [cardOf('a', { sourceObjectId: 'cut' }), ...['b', 'c', 'd', 'e'].map((x) => cardOf(x))], previewVariantId: 'card-var' }), qty: 1 };
-    const [sent] = orderItemsFor([{ ...pack, qty: 4 }]); // even a corrupted qty goes out as 1
+    // four packs in the basket (its − / +): the checkout quotes four, so the order asks for four, not one
+    const [sent] = orderItemsFor([{ ...pack, qty: 4 }]);
     expect(sent).toEqual({
       productKey: 'cardPack',
-      qty: 1,
+      qty: 4,
       cards: [{ assetId: 'a', transform: COVER, sourceObjectId: 'cut' }, ...['b', 'c', 'd', 'e'].map((x) => ({ assetId: x, transform: COVER }))],
     });
+  });
+
+  it('sends a pack’s ONE inside message with its cards (never as a single artwork), and none when it is blank', () => {
+    const message = { greeting: 'hi', message: 'x', signature: '', note: '', font: 'caveat', fontScale: 1 };
+    const cards = ['a', 'b', 'c', 'd', 'e'].map((x) => cardOf(x));
+    const [sent] = orderItemsFor([{ ...cardPackLine({ id: 'pack-1', variant: FIVE, packSize: 5, cards, message }), qty: 2 }]);
+    expect(sent).toMatchObject({ productKey: 'cardPack', qty: 2, message });
+    expect(sent).not.toHaveProperty('artwork');
+    const [blank] = orderItemsFor([{ ...cardPackLine({ id: 'pack-2', variant: FIVE, packSize: 5, cards }), qty: 1 }]);
+    expect(blank).not.toHaveProperty('message');
   });
 
   it('leaves an ordinary personalised line as it was (artwork + per-print details)', () => {

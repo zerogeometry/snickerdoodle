@@ -14,6 +14,7 @@ import { sendOrderShipped } from '@/server/orderEmails';
 import { alertHandLines } from './handLines';
 import { CARD_DECLINED_RETRY_MS, isCardDeclined } from '@/lib/prodigiCard';
 import { isExpressForTracking, isTrackedService, planShipments, shippingMethodFor } from '@/lib/delivery';
+import { workingMsBetween } from '@/lib/workingTime';
 import { giftNoteInsertKey, giftNoteInsertSlot, planGiftNoteInsert, type GiftNoteInsertRecord, type GiftNoteInsertSlot } from './giftNoteInsert';
 
 /**
@@ -692,6 +693,9 @@ export interface SyncSummary {
   orders: { ref: string; stage: string; note?: string }[];
 }
 
+/** In progress this long is worth a look. Saturdays and Sundays aren't counted, as the labs don't print then
+ * (founder, 30 Nov 2026: an order sent on a Thursday night set the alert off over the weekend). A problem Prodigi
+ * reports, or a part-cancelled order, never waits for this. */
 const STALL_HOURS = 72;
 
 /**
@@ -703,8 +707,9 @@ const STALL_HOURS = 72;
  */
 export async function syncSubmittedOrders(
   db: DbHandle,
-  opts?: { limit?: number; transport?: ProdigiOrderTransport; onlyOrderIds?: string[] },
+  opts?: { limit?: number; transport?: ProdigiOrderTransport; onlyOrderIds?: string[]; now?: Date },
 ): Promise<SyncSummary> {
+  const now = opts?.now ?? new Date();
   const transport = opts?.transport ?? prodigiOrderTransport;
   const limit = opts?.limit ?? 50;
   const summary: SyncSummary = { checked: 0, shipped: 0, cancelled: 0, inProgress: 0, midSubmit: 0, stalled: 0, orders: [] };
@@ -780,10 +785,10 @@ export async function syncSubmittedOrders(
           // READY included: repairs artwork that missed the SUBMITTED flip (post-latch crash).
           await setArtworkStatus(db, row.id, 'IN_PRODUCTION', ['SUBMITTED', 'READY']);
         }
-        const ageMs = row.claimedAt ? Date.now() - row.claimedAt.getTime() : 0;
+        const ageMs = row.claimedAt ? workingMsBetween(row.claimedAt, now) : 0;
         if (ageMs > STALL_HOURS * 60 * 60 * 1000 || issues.length > 0 || stage === 'PartCancelled') {
           summary.stalled++;
-          console.error(`[fulfilment] order ${row.ref} needs attention: in progress ${Math.round(ageMs / 3_600_000)}h${issues.length ? `, issues: ${issues.join('; ')}` : ''}`);
+          console.error(`[fulfilment] order ${row.ref} needs attention: in progress ${Math.round(ageMs / 3_600_000)}h (weekends not counted)${issues.length ? `, issues: ${issues.join('; ')}` : ''}`);
         }
         summary.inProgress++;
         summary.orders.push({ ref: row.ref, stage, note: issues.join('; ') || undefined });

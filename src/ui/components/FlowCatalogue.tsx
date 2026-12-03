@@ -22,7 +22,7 @@ import { ChristmasPromise } from './ChristmasPromise';
 import { instantContext, mockupKey, prefetchContexts, RANGE_GROUP, rangeGroups, revealRange, whenPainted, type RangeReveal } from '@/lib/mockupPrefetch';
 import { ensureUploadAsset, isIngesting, useKeepDrawing } from '@/ui/components/useKeepDrawing';
 import { basketLineId } from '@/lib/basket-line';
-import { defaultPlacementFor, displayGround, groupOf, isLineOfSku, productQtyInBasket, resolveDisplayVariant, splitCatalogue } from '@/lib/catalogue-view';
+import { defaultPlacementFor, displayGround, groupOf, isLineOfSku, productQtyInBasket, resolveDisplayVariant, showsAsTile, splitCatalogue } from '@/lib/catalogue-view';
 import { colourName, GROUND_NOUN, isPatternProduct } from '@/lib/patterns';
 import { isCardPackKey } from '@/lib/card-packs';
 import { isCalendarKey } from '@/lib/calendar';
@@ -88,6 +88,8 @@ export function FlowCatalogue({
 
   const [category, setCategory] = useState('all');
   const [zoom, setZoom] = useState<CatalogueProduct | null>(null);
+  // the close-up is of the shopper's drawing on it: nothing to enlarge before there is one
+  const zoomTo = upload?.assetId ? setZoom : undefined;
   const [whoMode, setWhoMode] = useState<'checkout' | 'share' | null>(null);
   const [fullOpen, setFullOpen] = useState(false);
   const [familyOpen, setFamilyOpen] = useState(false);
@@ -190,10 +192,10 @@ export function FlowCatalogue({
 
   // flat mode (the standalone /catalogue page): category chips over one grid
   const flatCategories = useMemo(
-    () => ['all', ...new Set(products.filter((p) => p.category !== 'ADDON').map((p) => groupOf(p.category)))],
+    () => ['all', ...new Set(products.filter(showsAsTile).map((p) => groupOf(p.category)))],
     [products],
   );
-  const flatShown = useMemo(() => products.filter((p) => p.category !== 'ADDON' && (category === 'all' || groupOf(p.category) === category)), [products, category]);
+  const flatShown = useMemo(() => products.filter((p) => showsAsTile(p) && (category === 'all' || groupOf(p.category) === category)), [products, category]);
 
   // ── The REVEAL (src/lib/mockupPrefetch.ts): every tile draws the drawing on its product at once, in
   // the browser, and the server's photos follow in the order the tiles are shown. The range tiles, in
@@ -226,12 +228,11 @@ export function FlowCatalogue({
   }, [rangeProducts, mode, familySetAvailable, popular, picks, familyAfter]);
   const tileGroup = useMemo(() => new Map(rangeTiles.map((id, i) => [id, Math.floor(i / RANGE_GROUP)])), [rangeTiles]);
 
-  // 1) instant-preview photos (and the plain product photos for the tiles the browser can't draw):
-  //    they don't depend on the drawing, only on which variant each tile shows (its orientation
-  //    follows the drawing's shape) — ask as soon as that's known.
+  // 1) instant-preview photos and the plain product photos: they don't depend on the drawing, only on
+  //    which variant each tile shows (its orientation follows the drawing's shape). Asked for at once,
+  //    drawing or not: with none uploaded yet, the plain products ARE the tiles (founder, 28 Nov 2026).
   const aspect = upload?.aspect;
   useEffect(() => {
-    if (!aspect) return;
     void prefetchContexts([
       ...rangeProducts.map((p) => {
         const i = tileInputs(p);
@@ -358,7 +359,7 @@ export function FlowCatalogue({
             {picks.length > 0 ? (
               <>
                 <SectionLabel>your picks</SectionLabel>
-                <ProductGrid products={picks} gridClassName={gridClassName} onZoom={setZoom} {...gridProps} />
+                <ProductGrid products={picks} gridClassName={gridClassName} onZoom={zoomTo} {...gridProps} />
               </>
             ) : null}
             {popular.length > 0 ? (
@@ -367,7 +368,7 @@ export function FlowCatalogue({
                 <ProductGrid
                   products={popular}
                   gridClassName={gridClassName}
-                  onZoom={setZoom}
+                  onZoom={zoomTo}
                   insert={
                     familySetAvailable
                       ? {
@@ -411,7 +412,7 @@ export function FlowCatalogue({
             </div>
           ) : null}
           <div ref={listRef} className={scrollClasses}>
-            <ProductGrid products={flatShown} gridClassName={gridClassName} onZoom={setZoom} {...gridProps} />
+            <ProductGrid products={flatShown} gridClassName={gridClassName} onZoom={zoomTo} {...gridProps} />
           </div>
         </>
       )}
@@ -474,7 +475,7 @@ export function FlowCatalogue({
           onAdd={(p) => quickAdd(p, 1)}
           onSub={(p) => quickAdd(p, -1)}
           onCustomize={customize}
-          onZoom={setZoom}
+          onZoom={zoomTo}
         />
       ) : null}
 

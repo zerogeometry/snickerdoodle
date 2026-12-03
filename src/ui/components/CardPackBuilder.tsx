@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/ui/primitives/Button';
-import { CaveatNote } from '@/ui/primitives/CaveatNote';
 import { Icon } from '@/ui/primitives/Icon';
 import { Modal } from '@/ui/primitives/Modal';
 import { forgetResumeVisit, isResumeVisit, usePickerEdits } from './usePickerEdits';
@@ -26,13 +25,17 @@ import { cardPackLine, newPackLineId } from '@/lib/card-pack-line';
 import { PATTERN_GROUND_WHITE, groundHex, isColouredGround } from '@/lib/patterns';
 import { defaultTransformFor } from '@/lib/catalogue-view';
 import { deliveryLine } from '@/lib/delivery';
-import { gbp, shownSrc, toast, useBasket, useUpload, type PackCardLine, type PlacementTransform } from '@/lib/store';
+import { gbp, shownSrc, toast, useBasket, useUpload, type CardMessage, type PackCardLine, type PlacementTransform } from '@/lib/store';
+import { CardInsideOptions, CardInsidePreview, filledCardMessage } from './CardInside';
+import { CardSizeSelect, cardSizeHref, cardSizeValue, packSizeFromValue } from './CardSizeSelect';
 import { useStoredUpload } from '@/lib/useStoredUpload';
 
 /**
  * The greetings-card PACK builder (D22): choose a pack of 5 or 10 → put a drawing on every card
  * (from the keepsake box, or the drawing in progress; repeats welcome, "use it on all") → see the
- * fronts with a print-quality badge each → add ONE basket line carrying the cards. Blank inside.
+ * fronts with a print-quality badge each → add ONE basket line carrying the cards. Inside: blank, or ONE printed
+ * message in every card — the single card's own editor (founder, 3 Dec 2026). The Size dropdown is shared with the
+ * single card's page (single → that page).
  * One BASE COLOUR for the whole pack (the same wheel as every other product) fills every card's
  * front behind its drawing.
  *
@@ -76,6 +79,8 @@ export function CardPackBuilder() {
   // the pack's ONE base colour — every card's front, behind its drawing (white = none)
   const [ground, setGround] = useState<string>(PATTERN_GROUND_WHITE);
   const groundOrNone = isColouredGround(ground) ? ground : undefined;
+  // the pack's ONE inside message (null = blank inside), printed in every card
+  const [message, setMessage] = useState<CardMessage | null>(null);
 
   // ── load: the catalogue (pack + the single card it previews on) and the keepsake box ──────
   const loadCatalogue = useCallback(() => {
@@ -121,16 +126,21 @@ export function CardPackBuilder() {
       forgetResumeVisit();
       try {
         if (!resuming) sessionStorage.removeItem(PACK_DRAFT_KEY);
-        const d = !resuming ? null : JSON.parse(sessionStorage.getItem(PACK_DRAFT_KEY) ?? 'null') as { variantId?: string | null; slots?: Slot[]; ground?: string } | null;
+        const d = !resuming ? null : JSON.parse(sessionStorage.getItem(PACK_DRAFT_KEY) ?? 'null') as { variantId?: string | null; slots?: Slot[]; ground?: string; message?: CardMessage | null } | null;
         if (d?.slots?.some(Boolean)) {
           if (d.variantId) setVariantId(d.variantId);
           setSlots(d.slots);
           if (d.ground) setGround(d.ground);
+          if (d.message) setMessage(d.message);
           return;
         }
       } catch {
         /* no storage */
       }
+      // arrived from the Size dropdown (?size=10): start on that pack
+      const want = Number(new URLSearchParams(window.location.search).get('size'));
+      const sized = pack.variants.find((v) => packSizeOf(v.attributes.size) === want);
+      if (sized) setVariantId(sized.id);
       // otherwise the drawing in progress goes on card 1 (as it goes on the calendar's cover — founder,
       // 26 Oct: the pack page should remember the drawing you came from)
       const u = useUpload.getState().upload;
@@ -141,6 +151,7 @@ export function CardPackBuilder() {
     if (line.variantId) setVariantId(line.variantId);
     setSlots(line.cards!.map((c) => ({ ...c })));
     setGround(line.ground ?? PATTERN_GROUND_WHITE);
+    setMessage(line.message ?? null);
   }, [pack]);
 
   // Every drawing on offer: the one in progress first (so a guest can make a pack of a favourite
@@ -197,12 +208,12 @@ export function CardPackBuilder() {
   useEffect(() => {
     if (!seededRef.current || edit) return;
     try {
-      if (slots.some(Boolean)) sessionStorage.setItem(PACK_DRAFT_KEY, JSON.stringify({ variantId, slots, ground }));
+      if (slots.some(Boolean)) sessionStorage.setItem(PACK_DRAFT_KEY, JSON.stringify({ variantId, slots, ground, message }));
       else sessionStorage.removeItem(PACK_DRAFT_KEY);
     } catch {
       /* no storage */
     }
-  }, [slots, variantId, ground, edit]);
+  }, [slots, variantId, ground, message, edit]);
 
   // The pixel size of each drawing on a card — fed to the SAME assessment the order-time gate runs.
   useEffect(() => {
@@ -281,7 +292,7 @@ export function CardPackBuilder() {
   const addToBasket = () => {
     if (!variant || !complete || blockedAt >= 0) return;
     // the colour is part of the line id (cardPackLine) — an edit that changes it re-keys the same line
-    const line = cardPackLine({ id: edit ?? newPackLineId(), variant, packSize, cards: cards as PackCardLine[], previewVariantId: card?.variants[0]?.id, ground });
+    const line = cardPackLine({ id: edit ?? newPackLineId(), variant, packSize, cards: cards as PackCardLine[], previewVariantId: card?.variants[0]?.id, ground, message: filledCardMessage(message) });
     if (edit) {
       const { id, ...fields } = line;
       update(edit, fields, id); // same line, same place — qty stays 1
@@ -412,7 +423,8 @@ export function CardPackBuilder() {
 
         {/* Right: title → options → description → add to basket (bottom-right) */}
         <div className="flex flex-col">
-          <h1 className="font-display text-[32px] leading-tight text-cocoa md:text-4xl">{pack.label}</h1>
+          {/* one card page (founder, 3 Dec 2026): the same title as the single card's page — packs are its sizes */}
+          <h1 className="font-display text-[32px] leading-tight text-cocoa md:text-4xl">{card?.label ?? pack.label}</h1>
           <p className="mt-1 text-sm text-ink-soft">{pack.blurb ?? 'a stack of little masterpieces, ready to send'}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2.5">
             <span className="sticker inline-flex rotate-[-2deg] rounded-[12px] bg-honey px-3 py-1 font-display text-2xl text-cocoa">{gbp(variant.pricePence)}</span>
@@ -420,29 +432,35 @@ export function CardPackBuilder() {
             <ChristmasPromise productKey={pack.key} attrs={variant.attributes} />
           </div>
 
-          {/* Pack size */}
+          {/* Size — the same dropdown as the single card's page (single → that page; a pack size → this one). Editing a
+              basket pack line keeps to pack sizes (a line can't change product). */}
           <div className="mt-5">
-            <p className="text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">How many cards</p>
-            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="pack size">
-              {sizes.map(({ v, n }) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setVariantId(v.id)}
-                  aria-pressed={v.id === variant.id}
-                  className={`${OPT} ${v.id === variant.id ? OPT_ON : OPT_OFF}`}
-                >
-                  pack of {n} · {gbp(v.pricePence)}
-                </button>
-              ))}
-            </div>
+            <CardSizeSelect
+              className=""
+              products={products}
+              value={cardSizeValue(packSize)}
+              only={edit ? 'packs' : undefined}
+              onChange={(v) => {
+                const n = packSizeFromValue(v);
+                const s = n ? sizes.find((x) => x.n === n) : null;
+                if (s) setVariantId(s.v.id);
+                else router.push(cardSizeHref(v));
+              }}
+            />
             {perCard ? <p className="mt-1.5 text-xs text-ink-faint">that’s {gbp(perCard)} a card, 7×5″ on thick Fedrigoni card</p> : null}
           </div>
 
           {/* The pack's base colour — the same picker + copy as every edge-to-edge product. */}
           <BaseColourPicker title="background colour" noun="card front" value={ground} onChange={setGround} />
 
-          <CaveatNote className="mt-4 text-xl">blank inside, for your own words ✎</CaveatNote>
+          {/* The inside: blank, or ONE message printed inside every card — the single card's own editor + preview. */}
+          <CardInsideOptions message={message} onChange={setMessage} className="mt-5" blankHint="blank inside every card, for your own words ✎" />
+          {message ? (
+            <div className="mt-3">
+              <p className="mb-2 text-[11px] font-semibold text-ink-soft">the same message goes inside all {packSize} cards</p>
+              <CardInsidePreview message={message} />
+            </div>
+          ) : null}
 
           <ProductDetails description={pack.description} specs={pack.specs} />
 
@@ -635,11 +653,6 @@ export function PickerBody({
     </div>
   );
 }
-
-// Scrapbook option chips (D12): ≥44px stickers — ink outline; the chosen one fills with ink.
-const OPT = 'press inline-flex min-h-11 items-center rounded-pill border-2 px-3.5 text-xs font-bold';
-const OPT_ON = 'border-cocoa bg-cocoa text-paper shadow-[0_2px_0_var(--color-cocoa)]';
-const OPT_OFF = 'border-cocoa/25 bg-paper text-ink-soft hover:border-cocoa';
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (

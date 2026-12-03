@@ -320,6 +320,33 @@ describe.skipIf(!DB || !S3)('print-file render — integration', () => {
     ).rejects.toThrow(/can’t be printed/);
   });
 
+  it('a card from a PACK prints its message inside (re-screened), and stays blank inside without one', async () => {
+    const sam = await resolveViewerContext(db, ids.samId, ids.hartleyId);
+    const [pack] = await db
+      .select({ id: productVariants.id })
+      .from(productVariants)
+      .innerJoin(products, eq(productVariants.productId, products.id))
+      .where(eq(products.key, 'cardPack'));
+    const assetId = await ingest(await src(1600, 2200));
+    const t = { scale: 1, offsetX: 0, offsetY: 0, rotationDeg: 0 };
+    const msg = { greeting: 'Merry Christmas!', message: 'love from us all', signature: 'the Hartleys x', note: 'for you', font: 'caveat', fontScale: 1 };
+    // the darkest pixel of the inside half of the spread (the right 3060 px: inside front + inside back)
+    const insideDarkest = async (message?: typeof msg) => {
+      const res = await renderPrintFile(db, sam, { assetId, variantId: pack!.id, transform: t, ...(message ? { message } : {}) });
+      keys.push(res.key);
+      expect(res).toMatchObject({ widthPx: 6120, heightPx: 2160 });
+      const grant = await getStorageObjectGrant(db, res.printObjectId, sam);
+      const buf = Buffer.from(await (await fetch(grant.url)).arrayBuffer());
+      // cut the inside out FIRST: sharp's stats() reads its input, not the extract
+      const inside = await sharp(buf).extract({ left: 3060, top: 0, width: 3060, height: 2160 }).toBuffer();
+      const { channels } = await sharp(inside).stats();
+      return Math.min(...channels.slice(0, 3).map((c) => c.min));
+    };
+    expect(await insideDarkest(msg)).toBeLessThan(120); // ink inside
+    expect(await insideDarkest()).toBeGreaterThan(245); // plain white inside
+    await expect(renderPrintFile(db, sam, { assetId, variantId: pack!.id, transform: t, message: { ...msg, message: 'you fucking idiot' } })).rejects.toThrow(/can’t be printed/);
+  });
+
   describe('tees print from a SEE-THROUGH file (never a white rectangle); coloured tees get firm edges', () => {
     // a cut-out: an opaque red square, a faint band (alpha 100) and a strong band (alpha 200)
     const cutout = () =>

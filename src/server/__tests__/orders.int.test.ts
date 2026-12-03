@@ -279,6 +279,37 @@ describe.skipIf(!URL)('orders + payments — integration', () => {
     await expect(orderCard({ greeting: 'hi', message: '', signature: '', note: 'you fucking idiot', font: 'baloo' })).rejects.toThrow(/can’t be printed/);
   });
 
+  it('a CARD PACK carries ONE inside message: screened like a single card’s, frozen on every card line, front only', async () => {
+    const mk = async () =>
+      (await db
+        .insert(assets)
+        .values({ familyId: ids.hartleyId, kind: 'DRAWING', uploaderAccountId: ids.samId, controllerAccountId: ids.samId, visibility: 'FAMILY', keptInHome: true, moderationStatus: 'CLEAR' })
+        .returning())[0]!;
+    const [a, b] = [await mk(), await mk()];
+    const t = { scale: 1, offsetX: 0, offsetY: 0, rotationDeg: 0 };
+    const cards = [a, a, b, b, b].map((x) => ({ assetId: x.id, transform: t }));
+    const orderPack = async (message: unknown) => {
+      const res = await placeOrder(db, { items: [{ productKey: 'cardPack', qty: 1, cards, message }], account: { id: ids.samId } });
+      await track(res);
+      const [order] = await db.select().from(orders).where(eq(orders.ref, res.ref!));
+      const lines = await db.select().from(orderItems).where(eq(orderItems.orderId, order!.id));
+      return db.select().from(orderItemArtwork).where(inArray(orderItemArtwork.orderItemId, lines.map((l) => l.id)));
+    };
+
+    // trimmed, the font normalised and the size clamped — the same message on BOTH card designs, front only
+    const arts = await orderPack({ greeting: '  Merry Christmas!  ', message: 'love from us all', signature: 'the Hartleys x', note: '', font: 'not-a-font', fontScale: 5 });
+    expect(arts).toHaveLength(2);
+    for (const x of arts) {
+      expect(x.message).toMatchObject({ greeting: 'Merry Christmas!', message: 'love from us all', signature: 'the Hartleys x', note: '', font: 'caveat', fontScale: 1.4 });
+      expect(x.cardSpan).toBeNull();
+    }
+    // all empty → blank inside
+    expect((await orderPack({ greeting: ' ', message: '', signature: '', note: '', font: 'caveat' })).every((x) => x.message === null)).toBe(true);
+    // abuse in any field fails the order loudly — it can never be frozen or printed
+    await expect(orderPack({ greeting: 'hi', message: 'you fucking idiot', signature: '', note: '', font: 'caveat' })).rejects.toThrow(/can’t be printed/);
+    await expect(orderPack({ greeting: 'hi', message: '', signature: '', note: 'you fucking idiot', font: 'caveat' })).rejects.toThrow(/can’t be printed/);
+  });
+
   it('a CARD PACK splits into card lines: the cards say WHICH drawings, the server says the price', async () => {
     const mk = async () =>
       (await db
@@ -289,7 +320,8 @@ describe.skipIf(!URL)('orders + payments — integration', () => {
     const t = { scale: 1, offsetX: 0, offsetY: 0, rotationDeg: 0 };
     const cards = [a, a, a, a, a, b, b, b, c, c].map((x) => ({ assetId: x.id, transform: t }));
 
-    // qty 4 = FOUR packs of the same 10 cards (founder, 26 Nov 2026); a printed message is ignored: blank inside — in ONE colour
+    // qty 4 = FOUR packs of the same 10 cards (founder, 26 Nov 2026); a message sent as a single ARTWORK is ignored (a pack's
+    // message is its own field, below): blank inside — in ONE colour
     const res = await placeOrder(db, {
       items: [{ productKey: 'cardPack-packof10', qty: 4, ground: '#C8402A', cards, artwork: { assetId: a.id, transform: t, message: { greeting: 'hi', message: 'x', signature: '', note: '', font: 'caveat' } } }],
       account: { id: ids.samId },
