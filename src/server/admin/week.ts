@@ -50,6 +50,8 @@ export interface WeekSide {
   summary: Summary;
   funnel: FunnelCounts & { uploadsWeb: number; uploadsDraw: number };
   draw: { phonesLinked: number; drawingsSent: number; drawOrders: number };
+  /** Scans of the QR code on the back of a card (src/lib/qrCodes.ts): daily totals, London days. */
+  cardScans: number;
 }
 
 export interface WeekInsights {
@@ -94,7 +96,11 @@ async function sideCounts(tx: TransactionSql, win: WeekWindow) {
     join assets a on a.id = art.asset_id
     where o.status in ${tx(PAID)} and not o.is_sample and coalesce(o.paid_at, o.created_at) >= ${w.start} and coalesce(o.paid_at, o.created_at) < ${w.end}
       and a.source in ${tx(DRAW_SOURCES)}`;
-  return { uploadsWeb: u?.web ?? 0, uploadsDraw: u?.draw ?? 0, designs: d?.n ?? 0, checkouts: c?.n ?? 0, phonesLinked: p?.n ?? 0, drawOrders: o?.n ?? 0 };
+  // the card's QR code: counted per London day, so a day is in the window when its midnight is
+  const [q] = await tx<{ n: number }[]>`
+    select coalesce(sum(scans), 0)::int as n from qr_scans
+    where code = 'card' and (day::timestamp at time zone 'Europe/London') >= ${w.start} and (day::timestamp at time zone 'Europe/London') < ${w.end}`;
+  return { uploadsWeb: u?.web ?? 0, uploadsDraw: u?.draw ?? 0, designs: d?.n ?? 0, checkouts: c?.n ?? 0, phonesLinked: p?.n ?? 0, drawOrders: o?.n ?? 0, cardScans: q?.n ?? 0 };
 }
 
 /** Units sold per product in the window. A christmas bundle counts once per bundle bought (not per piece in it). */
@@ -148,6 +154,7 @@ export async function weekInsights(db: WeekDb, reviewer: Reviewer, opts: { which
         summary,
         funnel: { uploads: c.uploadsWeb + c.uploadsDraw, uploadsWeb: c.uploadsWeb, uploadsDraw: c.uploadsDraw, designs: c.designs, checkouts: c.checkouts, paid: sales.orders },
         draw: { phonesLinked: c.phonesLinked, drawingsSent: c.uploadsDraw, drawOrders: c.drawOrders },
+        cardScans: c.cardScans,
       };
     };
     const current = side(pair.current, cur);
@@ -157,7 +164,7 @@ export async function weekInsights(db: WeekDb, reviewer: Reviewer, opts: { which
 
     const s = current.summary;
     const hasData =
-      current.sales.orders + current.funnel.uploads + current.funnel.designs + current.funnel.checkouts + s.giftLinksMade + s.familyJoins + s.flagged + s.giftLinkReports + current.draw.phonesLinked > 0;
+      current.sales.orders + current.funnel.uploads + current.funnel.designs + current.funnel.checkouts + s.giftLinksMade + s.familyJoins + s.flagged + s.giftLinkReports + current.draw.phonesLinked + current.cardScans > 0;
 
     return {
       pair,

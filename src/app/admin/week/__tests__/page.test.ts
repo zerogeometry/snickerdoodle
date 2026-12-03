@@ -32,9 +32,9 @@ const data = {
 };
 
 function fixture(spend: { channel: string; pence: number }[] | null, hasData = true): WeekInsights {
-  const side = (w: typeof pair.current, funnel: WeekSide['funnel'], draw: WeekSide['draw']): WeekSide => ({ window: w, sales: salesOf(data.orders, w), summary: weekSummary(data, w, pair.asOf), funnel, draw });
-  const current = side(pair.current, { uploads: 10, uploadsWeb: 7, uploadsDraw: 3, designs: 6, checkouts: 4, paid: 2 }, { phonesLinked: 1, drawingsSent: 3, drawOrders: 1 });
-  const previous = side(pair.previous, { uploads: 5, uploadsWeb: 5, uploadsDraw: 0, designs: 2, checkouts: 1, paid: 1 }, { phonesLinked: 0, drawingsSent: 0, drawOrders: 0 });
+  const side = (w: typeof pair.current, funnel: WeekSide['funnel'], draw: WeekSide['draw'], cardScans = 0): WeekSide => ({ window: w, sales: salesOf(data.orders, w), summary: weekSummary(data, w, pair.asOf), funnel, draw, cardScans });
+  const current = side(pair.current, { uploads: 10, uploadsWeb: 7, uploadsDraw: 3, designs: 6, checkouts: 4, paid: 2 }, { phonesLinked: 1, drawingsSent: 3, drawOrders: 1 }, 7);
+  const previous = side(pair.previous, { uploads: 5, uploadsWeb: 5, uploadsDraw: 0, designs: 2, checkouts: 1, paid: 1 }, { phonesLinked: 0, drawingsSent: 0, drawOrders: 0 }, 2);
   const rows = channelRows(data, pair.current, spend);
   return {
     pair,
@@ -74,6 +74,8 @@ describe('admin · this week page', () => {
     expect(html).toContain('£181.00'); // takings this week so far, VAT included
     expect(html).toContain('60% of the step before'); // designs 6 → checkouts 4 is 67%; uploads 10 → designs 6 is 60%
     expect(html).toContain('7 on the website, 3 from Draw');
+    expect(html).toContain('card QR scans'); // the code on the back of a card, against last week
+    expect(html).toContain('the code on the back of a card');
     expect(html).toContain('the oldest has waited 2.0h');
     expect(html).toContain('href="/admin/review"');
     expect(html).not.toMatch(/\bAI\b/);

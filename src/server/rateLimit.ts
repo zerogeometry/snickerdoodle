@@ -131,6 +131,8 @@ export const LIMITS = {
   guestUploadPerIp: { bucket: 'upload:guest-ip', limit: 60, windowSec: 3600 },
   // an iPhone photo turned into a JPEG the browser can show (src/app/actions/heic.ts) — a decode, nothing stored
   heicConvertPerIp: { bucket: 'heic:ip', limit: 60, windowSec: 3600 },
+  // a printed QR code scanned (src/app/api/qr-scan): one device can't run the count up
+  qrScanPerIp: { bucket: 'qr-scan:ip', limit: 5, windowSec: 3600 },
   homeUploadPerAccount: { bucket: 'upload:account', limit: 120, windowSec: 3600 },
   testGatePerIp: { bucket: 'test-gate:ip', limit: 10, windowSec: 900, failClosed: true },
   mfaPerAccount: { bucket: 'mfa:account', limit: 5, windowSec: 900, failClosed: true },
