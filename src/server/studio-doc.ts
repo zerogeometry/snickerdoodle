@@ -1,9 +1,10 @@
+import { retireEdit } from './derivativeVersions';
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import sharp from 'sharp';
 import { assets, storageObjects } from '@/db/schema';
 import type { ViewerContext } from '@/authz';
-import { deleteObjectConfirmed, derivativeKey, getObjectBytes, getS3, putObject } from '@/storage';
+import { derivativeKey, getObjectBytes, getS3, putObject } from '@/storage';
 import { getEditableAssetOrThrow, getViewableAssetOrThrow } from './assets';
 import type { DbHandle } from './db';
 import { applyCutoutMask, cutoutAlphaForAsset, workingBytes } from './magic';
@@ -153,9 +154,12 @@ export async function saveStudio(
   const g = cleanGeometry(input.geometry);
   const objects = cleanObjects(input.objects);
   if (objectText(objects).some((t) => containsAbusiveText(t))) throw new StudioTextError('text not allowed');
+  // earlier designs' real-size records survive this save (a set-aside design is still judged on its own size)
+  const [priorRow] = await db.select({ doc: assets.studioDoc }).from(assets).where(eq(assets.id, assetId));
+  const history = keepDesignPxHistory(priorRow?.doc, null);
   if (input.mask) await applyCutoutMask(db, viewer, assetId, input.mask);
   if (input.clearCutout) await dropDerivative(db, assetId, 'cutout');
-  await db.update(assets).set({ studioDoc: { ...g, objects } }).where(eq(assets.id, assetId));
+  await db.update(assets).set({ studioDoc: { ...g, objects, designPxHistory: history } }).where(eq(assets.id, assetId));
 
   const cut = input.clearCutout ? null : await bytesOf(db, assetId, 'cutout');
   const source = cut ?? (await bytesOf(db, assetId, 'ORIGINAL'));
@@ -205,23 +209,27 @@ export async function saveStudio(
     designed = { ...designed, buffer };
   }
   const key = derivativeKey(assetId, 'design');
-  await putObject(key, designed.buffer, 'image/png');
   const sha256 = createHash('sha256').update(designed.buffer).digest('hex');
-  const [existing] = await db.select({ id: storageObjects.id }).from(storageObjects).where(eq(storageObjects.key, key));
+  const [existing] = await db.select({ id: storageObjects.id, sha256: storageObjects.sha256 }).from(storageObjects).where(eq(storageObjects.key, key));
   let objectId: string;
-  if (existing) {
-    await db.update(storageObjects).set({ byteSize: designed.buffer.byteLength, sha256 }).where(eq(storageObjects.id, existing.id));
-    objectId = existing.id;
+  if (existing?.sha256 === sha256) {
+    objectId = existing.id; // the very same design: nothing new to keep
   } else {
+    // a NEW version: the design it replaces is set aside, never overwritten — a basket line or an order made
+    // from it keeps showing and printing exactly that (founder, 4 Dec 2026; src/server/derivativeVersions.ts)
+    if (existing) await retireEdit(db, assetId, 'design');
+    await putObject(key, designed.buffer, 'image/png');
     const [row] = await db
       .insert(storageObjects)
       .values({ assetId, objectClass: 'DERIVATIVE', bucket: getS3().bucket, key, contentType: 'image/png', byteSize: designed.buffer.byteLength, sha256, exifStripped: true, writeOnce: false })
       .returning();
     objectId = row!.id;
   }
-  // the real pixel size goes with THIS design's hash — a stale record can never vouch for new bytes
+  // the real pixel size goes with THIS design's hash — a stale record can never vouch for new bytes. Earlier
+  // versions' records are kept too (by hash), so a set-aside design is still judged on its own real size.
   const designPx: DesignPx = { ...real, sha256 };
-  await db.update(assets).set({ studioDoc: { ...g, objects, designPx } }).where(eq(assets.id, assetId));
+  const designPxHistory = history.filter((p) => p.sha256 !== designPx.sha256);
+  await db.update(assets).set({ studioDoc: { ...g, objects, designPx, designPxHistory } }).where(eq(assets.id, assetId));
   // Anything drawn or added is new content: screen it before it can reach a print order.
   // (Rotate / crop / background / removals only ever show less of the screened upload.)
   if (objects.length) await moderateDesignAndRecord(db, { assetId, familyId: ref.familyId, buffer: designed.buffer }, deps.moderation);
@@ -229,11 +237,16 @@ export async function saveStudio(
   return { sourceObjectId: objectId, objectKey: key, aspect: designed.width / designed.height, realPx: { width: real.width, height: real.height } };
 }
 
-/** Remove a derivative for real: bytes first (confirmed), then the row. */
+/** Take a derivative out of use: SET ASIDE (src/server/derivativeVersions.ts), never deleted — a basket line, gift
+ * link or order may still point at it. It goes with the drawing when the drawing is deleted. */
 async function dropDerivative(db: DbHandle, assetId: string, kind: 'cutout' | 'design'): Promise<void> {
-  const key = derivativeKey(assetId, kind);
-  const [row] = await db.select({ id: storageObjects.id }).from(storageObjects).where(eq(storageObjects.key, key));
-  if (!row) return;
-  await deleteObjectConfirmed(key);
-  await db.delete(storageObjects).where(eq(storageObjects.id, row.id));
+  await retireEdit(db, assetId, kind);
+}
+
+/** The real-size records of a drawing's earlier designs, by hash (the newest few), plus the one being replaced. */
+const DESIGN_PX_HISTORY = 24;
+function keepDesignPxHistory(doc: unknown, next: DesignPx | null): DesignPx[] {
+  const d = (doc ?? {}) as { designPx?: DesignPx; designPxHistory?: DesignPx[] };
+  const all = [...(Array.isArray(d.designPxHistory) ? d.designPxHistory : []), ...(d.designPx ? [d.designPx] : [])].filter((p) => p && typeof p.sha256 === 'string' && p.sha256 !== next?.sha256);
+  return all.slice(-DESIGN_PX_HISTORY);
 }

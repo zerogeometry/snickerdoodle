@@ -266,9 +266,9 @@ describe.skipIf(!URL)('orders + payments — integration', () => {
     };
 
     // A clean message is trimmed + frozen; the 4th (note) field rides along; an unknown font token
-    // normalises to the default (caveat); an out-of-range fontScale is clamped (5 → 1.4 max).
+    // normalises to the default (Gaegu since 3 Dec 2026); an out-of-range fontScale is clamped (5 → 1.4 max).
     const frozen = await orderCard({ greeting: '  Happy Birthday!  ', message: 'Have a lovely day', signature: 'love Mabel x', note: '  for you  ', font: 'not-a-font', fontScale: 5 });
-    expect(frozen).toMatchObject({ greeting: 'Happy Birthday!', message: 'Have a lovely day', signature: 'love Mabel x', note: 'for you', font: 'caveat', fontScale: 1.4 });
+    expect(frozen).toMatchObject({ greeting: 'Happy Birthday!', message: 'Have a lovely day', signature: 'love Mabel x', note: 'for you', font: 'gaegu', fontScale: 1.4 });
 
     // All-empty (incl. the note) ⇒ null (blank inside, nothing to print). A note-only message survives.
     expect(await orderCard({ greeting: '', message: '   ', signature: '', note: '  ', font: 'gochi' })).toBeNull();
@@ -300,7 +300,7 @@ describe.skipIf(!URL)('orders + payments — integration', () => {
     const arts = await orderPack({ greeting: '  Merry Christmas!  ', message: 'love from us all', signature: 'the Hartleys x', note: '', font: 'not-a-font', fontScale: 5 });
     expect(arts).toHaveLength(2);
     for (const x of arts) {
-      expect(x.message).toMatchObject({ greeting: 'Merry Christmas!', message: 'love from us all', signature: 'the Hartleys x', note: '', font: 'caveat', fontScale: 1.4 });
+      expect(x.message).toMatchObject({ greeting: 'Merry Christmas!', message: 'love from us all', signature: 'the Hartleys x', note: '', font: 'gaegu', fontScale: 1.4 });
       expect(x.cardSpan).toBeNull();
     }
     // all empty → blank inside

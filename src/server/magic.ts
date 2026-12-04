@@ -3,7 +3,8 @@ import { and, eq, gte } from 'drizzle-orm';
 import sharp from 'sharp';
 import { assets, mlOperations, storageObjects } from '@/db/schema';
 import { runImageOp } from '@/ml/client';
-import { deleteObjectConfirmed, derivativeKey, getObjectBytes, getS3, putObject } from '@/storage';
+import { derivativeKey, getObjectBytes, getS3, putObject } from '@/storage';
+import { retireEdit } from './derivativeVersions';
 import { cropToSheet } from '@/ml/sheetCrop';
 import type { ViewerContext } from '@/authz';
 import type { DbHandle } from './db';
@@ -78,21 +79,19 @@ export async function putBackgroundBack(db: DbHandle, viewer: ViewerContext, ass
   const key = derivativeKey(assetId, 'cutout');
   const [cut] = await db.select({ id: storageObjects.id }).from(storageObjects).where(and(eq(storageObjects.key, key), eq(storageObjects.assetId, assetId)));
   if (!cut || cut.id !== sourceObjectId) return false;
-  await deleteObjectConfirmed(key);
-  await db.delete(storageObjects).where(eq(storageObjects.id, cut.id));
+  await retireEdit(db, assetId, 'cutout'); // set aside, not deleted: a basket line may still show it
   return true;
 }
 
-/** Store (or overwrite) an asset's CUTOUT derivative and return its storage object. */
+/** Store a new version of an asset's CUTOUT derivative and return its storage object. The cut-out it replaces is set
+ * aside, never overwritten (src/server/derivativeVersions.ts) — a basket line or order using it keeps it. */
 async function storeCutout(db: DbHandle, assetId: string, buffer: Buffer, sha256: string): Promise<{ objectId: string; key: string }> {
   const key = derivativeKey(assetId, 'cutout');
-  await putObject(key, buffer, 'image/png');
   const { bucket } = getS3();
-  const [existing] = await db.select({ id: storageObjects.id }).from(storageObjects).where(eq(storageObjects.key, key));
-  if (existing) {
-    await db.update(storageObjects).set({ byteSize: buffer.byteLength, sha256 }).where(eq(storageObjects.id, existing.id));
-    return { objectId: existing.id, key };
-  }
+  const [existing] = await db.select({ id: storageObjects.id, sha256: storageObjects.sha256 }).from(storageObjects).where(eq(storageObjects.key, key));
+  if (existing?.sha256 === sha256) return { objectId: existing.id, key }; // the very same cut-out: nothing to version
+  if (existing) await retireEdit(db, assetId, 'cutout');
+  await putObject(key, buffer, 'image/png');
   const [row] = await db
     .insert(storageObjects)
     .values({ assetId, objectClass: 'DERIVATIVE', bucket, key, contentType: 'image/png', byteSize: buffer.byteLength, sha256, exifStripped: true, writeOnce: false })
