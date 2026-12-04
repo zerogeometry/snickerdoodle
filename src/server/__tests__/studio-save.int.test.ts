@@ -63,11 +63,13 @@ describe.skipIf(!DB || !S3)('studio save — non-destructive design', () => {
     expect(st.geometry.rotate).toBe(90);
     expect(st.mask).not.toBeNull();
 
-    // start again → back to the plain original, no stale cutout or design left
+    // start again → back to the plain original: no cutout or design left IN USE. The ones it had are set aside
+    // under their own names (a basket line made from them keeps them — 4 Dec 2026), never the drawing's look.
     const back = await saveStudio(db, sam, a.assetId, { mask: null, geometry: IDENTITY_GEOMETRY, clearCutout: true });
     expect(back.sourceObjectId).toBeNull();
     const derivs = await db.select().from(storageObjects).where(eq(storageObjects.assetId, a.assetId));
-    expect(derivs.map((d) => d.objectClass)).toEqual(['ORIGINAL']);
+    expect(derivs.filter((d) => d.key === derivativeKey(a.assetId, 'design') || d.key === derivativeKey(a.assetId, 'cutout'))).toEqual([]);
+    expect(derivs.find((d) => d.id === res.sourceObjectId)?.key).toBe(derivativeKey(a.assetId, `design-${res.sourceObjectId}`));
     const [row] = await db.select({ doc: assets.studioDoc }).from(assets).where(eq(assets.id, a.assetId));
     expect(row!.doc).toMatchObject({ rotate: 0 });
   });
@@ -245,5 +247,36 @@ describe.skipIf(!DB || !S3)('studio save — non-destructive design', () => {
       expect(st.geometry.rotate).toBe(12.5);
       expect(st.geometry.place).toMatchObject({ x: 0.45, scale: 0.8, angle: 5 });
     });
+  });
+
+  it('re-editing never changes what’s already in the basket: each save is a new version, the earlier one kept exactly (4 Dec 2026)', async () => {
+    const sam = await resolveViewerContext(db, ids.samId, ids.hartleyId);
+    const a = await ingestOriginalAsset(db, sam, { familyId: ids.hartleyId, kind: 'DRAWING', buffer: await drawing(), keptInHome: true });
+
+    // the mug in the basket: made from this edit
+    const first = await saveStudio(db, sam, a.assetId, { mask: null, geometry: { ...IDENTITY_GEOMETRY, rotate: 90 } });
+    const [firstRow] = await db.select().from(storageObjects).where(eq(storageObjects.id, first.sourceObjectId!));
+    const firstBytes = await getObjectBytes(firstRow!.key);
+
+    // back to the Studio for another product, edited differently
+    const second = await saveStudio(db, sam, a.assetId, { mask: null, geometry: { ...IDENTITY_GEOMETRY, rotate: 180 } });
+    expect(second.sourceObjectId).not.toBe(first.sourceObjectId); // a new version, its own id
+
+    // the basket's edit: same id, same bytes, still this drawing's — what the order would print
+    const [still] = await db.select().from(storageObjects).where(eq(storageObjects.id, first.sourceObjectId!));
+    expect(still!.assetId).toBe(a.assetId);
+    expect(still!.sha256).toBe(firstRow!.sha256);
+    expect(Buffer.compare(await getObjectBytes(still!.key), firstBytes)).toBe(0);
+    expect((await sharp(await getObjectBytes(still!.key)).metadata()).height).toBe(200); // still the 90° turn
+
+    // the new edit is the drawing's look now (what opens next time), and it's the 180° one
+    const now = await getObjectBytes(derivativeKey(a.assetId, 'design'));
+    expect((await sharp(now).metadata()).width).toBe(200);
+    const [cur] = await db.select().from(storageObjects).where(eq(storageObjects.key, derivativeKey(a.assetId, 'design')));
+    expect(cur!.id).toBe(second.sourceObjectId);
+
+    // saving the very same edit again makes nothing new
+    const again = await saveStudio(db, sam, a.assetId, { mask: null, geometry: { ...IDENTITY_GEOMETRY, rotate: 180 } });
+    expect(again.sourceObjectId).toBe(second.sourceObjectId);
   });
 });

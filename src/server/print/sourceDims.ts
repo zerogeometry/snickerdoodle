@@ -1,3 +1,4 @@
+import { isEditKey } from '@/server/derivativeVersions';
 import 'server-only';
 import { eq } from 'drizzle-orm';
 import { assets } from '@/db/schema';
@@ -32,11 +33,14 @@ export async function printSourceDims(
   obj: { key: string; sha256?: string | null },
   file: { width: number; height: number },
 ): Promise<{ width: number; height: number }> {
-  if (obj.key !== derivativeKey(assetId, 'design')) return file;
+  if (!isEditKey(assetId, 'design', obj.key)) return file;
   const [row] = await db.select({ doc: assets.studioDoc }).from(assets).where(eq(assets.id, assetId));
-  const doc = row?.doc as { designPx?: DesignPx; objects?: unknown[] } | null;
-  const px = doc?.designPx;
-  if (px && obj.sha256 && px.sha256 === obj.sha256) return { width: Math.min(px.width, file.width), height: Math.min(px.height, file.height) };
-  if (!doc?.objects?.length) return file; // nothing was added, so nothing was enlarged
+  const doc = row?.doc as { designPx?: DesignPx; designPxHistory?: DesignPx[]; objects?: unknown[] } | null;
+  // this design's own record: the current one, or an earlier version's (a design set aside for a basket line)
+  const px = [doc?.designPx, ...(Array.isArray(doc?.designPxHistory) ? doc!.designPxHistory : [])].find((p) => p && obj.sha256 && p.sha256 === obj.sha256);
+  if (px) return { width: Math.min(px.width, file.width), height: Math.min(px.height, file.height) };
+  // an earlier version with no record: judged as carefully as it could have been enlarged — never too generous
+  const current = obj.key === derivativeKey(assetId, 'design');
+  if (current && !doc?.objects?.length) return file; // nothing was added, so nothing was enlarged
   return { width: Math.max(1, Math.round(file.width / DESIGN_MAX_ENLARGE)), height: Math.max(1, Math.round(file.height / DESIGN_MAX_ENLARGE)) };
 }
