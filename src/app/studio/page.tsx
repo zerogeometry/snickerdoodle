@@ -34,10 +34,10 @@ import { ChristmasPanel, ChristmasSheet } from '@/ui/studio/ChristmasDrawer';
 import type { StickerId } from '@/lib/stickers';
 import { isChristmasSeason, seasonClock } from '@/lib/season';
 import { toggleFestive, type FestivePreset } from '@/lib/studio-festive';
-import { boxOf, drawObject, drawStroke, drawTextured, hits, inBox, moveObject, onStickerLoad, scaleObject, turnObject, type Box, type Frame } from '@/ui/studio/objects-canvas';
+import { boxOf, drawObject, drawStroke, drawTextured, hits, inBox, moveObject, onStickerLoad, paintArea, scaleObject, turnObject, type Box, type Frame } from '@/ui/studio/objects-canvas';
 import { AngleControl } from '@/ui/studio/AngleControl';
 import { CARD_FONTS, cardFontCss } from '@/lib/card-fonts';
-import { flipObjects, MAX_OBJECTS, MAX_TEXT_LENGTH, textureOf, TEXT_LINE_HEIGHT, type ShapeKind, type StudioObject, type TextObject } from '@/lib/studio-objects';
+import { flipObjects, MAX_OBJECTS, MAX_STROKE_POINTS, MAX_TEXT_LENGTH, textureOf, TEXT_LINE_HEIGHT, type ShapeKind, type StudioObject, type TextObject } from '@/lib/studio-objects';
 import { IDENTITY_PLACE, normAngle, snapAngle, turnObjects, visualAngle, type Placement } from '@/lib/studio-geometry';
 import { toolById, toolsInUse, type ToolId } from '@/ui/studio/tools';
 import { PanelHeader, Section, Segmented, SizeDot, SliderRow, Stack, ToggleRow } from '@/ui/studio/panel';
@@ -97,6 +97,18 @@ export default function StudioPage() {
   return <StudioEditor />;
 }
 
+/** Size a canvas to the stage at the screen's pixel density — only when that changed (it wipes it). */
+function sizeCanvas(cv: HTMLCanvasElement, stage: { w: number; h: number }, dpr: number): void {
+  const w = Math.round(stage.w * dpr), h = Math.round(stage.h * dpr);
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w;
+    cv.height = h;
+  }
+  const cw = `${stage.w}px`, ch = `${stage.h}px`;
+  if (cv.style.width !== cw) cv.style.width = cw;
+  if (cv.style.height !== ch) cv.style.height = ch;
+}
+
 function StudioEditor() {
   const router = useRouter();
   const upload = useUpload((s) => s.upload);
@@ -105,6 +117,11 @@ function StudioEditor() {
 
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // the line being drawn RIGHT NOW lives on its own see-through canvas over the picture, painted
+  // straight from the pointer (no React render, no repaint of everything else) — 4 Dec 2026: drawing
+  // lagged further behind the pen with every line, as each move repainted the whole picture
+  const liveRef = useRef<HTMLCanvasElement>(null);
+  const liveFrame = useRef(0);
   const picRef = useRef<HTMLCanvasElement | null>(null); // the editing copy with its alpha, unrotated
   const workRef = useRef<Work | null>(null);
   const sourceAlpha = useRef<Uint8ClampedArray | null>(null); // the upload's own transparency
@@ -125,7 +142,16 @@ function StudioEditor() {
   const [busy, setBusy] = useState<string | null>(null);
   const [comparing, setComparing] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [tick, setTick] = useState(0); // redraw after pixel edits
+  const [tick, setTick] = useState(0); // redraw (a font or sticker arrived)
+  // the editing copy's PIXELS changed (rubber, restore, remove colour, cut-out, undo…): rebuild the
+  // picture — only the patch that changed when it's a brush (pixDirty), or all of it
+  const [pixTick, setPixTick] = useState(0);
+  const pixDirty = useRef<'all' | { x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const pixFrame = useRef(0);
+  const pixelsChanged = useCallback(() => {
+    pixDirty.current = 'all';
+    setPixTick((t) => t + 1);
+  }, []);
   const [view, setView] = useState({ zoom: 1, panX: 0, panY: 0 });
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const [leaving, setLeaving] = useState(false);
@@ -144,6 +170,9 @@ function StudioEditor() {
   // a sticker's art arrives a moment after it's first drawn: redraw then
   useEffect(() => onStickerLoad(() => setTick((t) => t + 1)), []);
   const liveStroke = useRef<number[] | null>(null);
+  const livePredicted = useRef<number[]>([]);
+  // what the picture canvas last showed, so a line just finished can be drawn on top alone
+  const drawnRef = useRef<{ sig: unknown[]; objects: StudioObject[]; selection: boolean } | null>(null);
   const lastEditPush = useRef(0);
   const selected = objects.find((o) => o.id === selectedId) ?? null;
   // typing straight INTO a text box on the picture (founder, 22 Oct): which one, and the one editor
@@ -159,7 +188,7 @@ function StudioEditor() {
   const turnBase = useRef<{ geo: Geometry; objects: StudioObject[]; at: number } | null>(null);
   const scratch = !!upload?.scratch;
 
-  const transparent = useMemo(() => (workRef.current ? hasTransparency(workRef.current.alpha) : false), [tick, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  const transparent = useMemo(() => (workRef.current ? hasTransparency(workRef.current.alpha) : false), [pixTick, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── make sure the upload is a stored (screened) asset ──
   const ensureAsset = useCallback(async (): Promise<string | null> => {
@@ -215,7 +244,7 @@ function StudioEditor() {
       picRef.current = pic;
       setGeo(g);
       setReady(true);
-      setTick((t) => t + 1);
+      pixelsChanged();
     })().catch(() => toast('couldn’t open the studio — try again'));
     return () => {
       live = false;
@@ -242,16 +271,27 @@ function StudioEditor() {
     const work = workRef.current, pic = picRef.current;
     if (!work || !pic) return;
     const ctx = pic.getContext('2d')!;
-    const img = ctx.createImageData(work.w, work.h);
     const a = comparing && sourceAlpha.current ? sourceAlpha.current : work.alpha;
-    for (let k = 0; k < work.w * work.h; k++) {
-      img.data[k * 4] = work.rgb[k * 3]!;
-      img.data[k * 4 + 1] = work.rgb[k * 3 + 1]!;
-      img.data[k * 4 + 2] = work.rgb[k * 3 + 2]!;
-      img.data[k * 4 + 3] = a[k]!;
+    // a brush only changed a patch: rebuild just that (a whole 1600px picture is 2.5 million pixels)
+    const d = pixDirty.current;
+    pixDirty.current = null;
+    const r = d && d !== 'all' && !comparing
+      ? { x0: Math.max(0, Math.floor(d.x0)), y0: Math.max(0, Math.floor(d.y0)), x1: Math.min(work.w, Math.ceil(d.x1)), y1: Math.min(work.h, Math.ceil(d.y1)) }
+      : { x0: 0, y0: 0, x1: work.w, y1: work.h };
+    const rw = r.x1 - r.x0, rh = r.y1 - r.y0;
+    if (rw <= 0 || rh <= 0) return;
+    const img = ctx.createImageData(rw, rh);
+    for (let y = 0; y < rh; y++) {
+      for (let x = 0; x < rw; x++) {
+        const k = (r.y0 + y) * work.w + r.x0 + x, o = (y * rw + x) * 4;
+        img.data[o] = work.rgb[k * 3]!;
+        img.data[o + 1] = work.rgb[k * 3 + 1]!;
+        img.data[o + 2] = work.rgb[k * 3 + 2]!;
+        img.data[o + 3] = a[k]!;
+      }
     }
-    ctx.putImageData(img, 0, 0);
-  }, [tick, comparing, ready]);
+    ctx.putImageData(img, r.x0, r.y0);
+  }, [pixTick, comparing, ready]);
 
   // ── view maths ──
   const shownGeo = comparing ? IDENTITY : geo;
@@ -278,18 +318,31 @@ function StudioEditor() {
     const cv = canvasRef.current, work = workRef.current, pic = picRef.current;
     if (!cv || !work || !pic || !stageSize.w) return;
     const dpr = window.devicePixelRatio || 1;
-    cv.width = Math.round(stageSize.w * dpr);
-    cv.height = Math.round(stageSize.h * dpr);
-    cv.style.width = `${stageSize.w}px`;
-    cv.style.height = `${stageSize.h}px`;
+    // (re)sizing a canvas wipes and reallocates it — only when the stage has actually changed size
+    sizeCanvas(cv, stageSize, dpr);
     const ctx = cv.getContext('2d')!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, stageSize.w, stageSize.h);
 
     const g = shownGeo;
     const V = viewMatrix(g);
     const [gw, gh] = rotatedSize(work.w, work.h, g.rotate);
     const content = cropping ? { x: 0, y: 0, w: gw, h: gh } : { x: g.crop.x * gw, y: g.crop.y * gh, w: g.crop.w * gw, h: g.crop.h * gh };
+    const f: Frame = { gw, gh };
+    const M = new DOMMatrix([dpr, 0, 0, dpr, 0, 0]).multiply(V);
+    const selB = !comparing && tool && EDITING.includes(tool) ? selectedBox(f) : null;
+
+    // just finished a line (or added something on top) and nothing else changed: draw only what's new
+    // over what's already there — the same pixels a full repaint makes, without repainting every line
+    const sig = [stageSize, dpr, view, geo, comparing, cropping, pixTick, tick, tool, selectedId, editingId, drawingUnlocked, transparent];
+    const last = drawnRef.current;
+    drawnRef.current = { sig, objects, selection: !!selB };
+    if (last && !selB && !last.selection && !cropping && !comparing && objects.length > last.objects.length && sig.every((v, i) => Object.is(v, last.sig[i])) && last.objects.every((o, i) => o === objects[i])) {
+      for (const o of objects.slice(last.objects.length)) if (o.id !== editingId) drawTextured(ctx, { texture: textureOf(o), draw: (c) => drawObject(c, o, f) }, f, M, content, paintArea(o, f));
+      clearLive();
+      return;
+    }
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, stageSize.w, stageSize.h);
 
     // backdrop under the picture (only meaningful where it's see-through)
     ctx.save();
@@ -318,15 +371,10 @@ function StudioEditor() {
 
     // added things — in geometry px (no G matrix), clipped to the picture, each with its texture
     if (!comparing) {
-      const f: Frame = { gw, gh };
-      const M = new DOMMatrix([dpr, 0, 0, dpr, 0, 0]).multiply(V);
       // (the words being typed into are shown by the editor over the picture, not twice)
-      for (const o of objects) if (o.id !== editingId) drawTextured(ctx, { texture: textureOf(o), draw: (c) => drawObject(c, o, f) }, f, M, content);
-      const live = liveStroke.current;
-      if (live) drawTextured(ctx, { texture: pen.texture, draw: (c) => drawStroke(c, { colour: pen.colour, width: pen.width, points: live }, f) }, f, M, content);
+      for (const o of objects) if (o.id !== editingId) drawTextured(ctx, { texture: textureOf(o), draw: (c) => drawObject(c, o, f) }, f, M, content, paintArea(o, f));
 
       // selection: dashed box, corner resize handle, top turn handle (screen space)
-      const selB = tool && EDITING.includes(tool) ? selectedBox(f) : null;
       if (selB) {
         const b = selB.box;
         const a = (b.rotation * Math.PI) / 180;
@@ -380,8 +428,52 @@ function StudioEditor() {
         ctx.stroke();
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedBox is a plain helper over objects/selectedId/geo, all listed
-  }, [tick, stageSize, view, geo, shownGeo, transparent, comparing, cropping, viewMatrix, ready, objects, selectedId, tool, pen, drawingUnlocked, editingId]);
+    clearLive();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedBox is a plain helper over objects/selectedId/geo, all listed; clearLive reads refs
+  }, [tick, pixTick, stageSize, view, geo, shownGeo, transparent, comparing, cropping, viewMatrix, ready, objects, selectedId, tool, drawingUnlocked, editingId]);
+
+  /**
+   * The line being drawn, painted on its own canvas over the picture: called straight from the pointer
+   * (at most once a frame), never through a React render. Drawn exactly as it will be kept — same
+   * maths, same texture, same clip — so nothing jumps when the finger lifts.
+   */
+  const paintLive = () => {
+    liveFrame.current = 0;
+    const cv = liveRef.current, work = workRef.current;
+    if (!cv || !work || !stageSize.w) return;
+    const dpr = window.devicePixelRatio || 1;
+    sizeCanvas(cv, stageSize, dpr);
+    const ctx = cv.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const live = liveStroke.current;
+    if (!live || comparing) return;
+    const g = shownGeo;
+    const V = viewMatrix(g);
+    const [gw, gh] = rotatedSize(work.w, work.h, g.rotate);
+    const content = cropping ? { x: 0, y: 0, w: gw, h: gh } : { x: g.crop.x * gw, y: g.crop.y * gh, w: g.crop.w * gw, h: g.crop.h * gh };
+    const f: Frame = { gw, gh };
+    const M = new DOMMatrix([dpr, 0, 0, dpr, 0, 0]).multiply(V);
+    // where the pen is heading next (the browser's guess, where it has one) — drawn, never kept
+    const ahead = livePredicted.current;
+    const points = ahead.length ? live.concat(ahead) : live;
+    drawTextured(ctx, { texture: pen.texture, draw: (c) => drawStroke(c, { colour: pen.colour, width: pen.width, points }, f) }, f, M, content, paintArea({ type: 'stroke', width: pen.width, points }, f));
+  };
+  const paintLiveRef = useRef(paintLive);
+  paintLiveRef.current = paintLive;
+  /** Paint the live line on the next frame (many pointer moves in one frame paint once). */
+  const queueLive = () => {
+    if (!liveFrame.current) liveFrame.current = requestAnimationFrame(() => paintLiveRef.current());
+  };
+  /** After the picture's repaint: the live canvas shows only a line still being drawn. */
+  function clearLive() {
+    if (liveFrame.current) cancelAnimationFrame(liveFrame.current);
+    paintLiveRef.current();
+  }
+  useEffect(() => () => {
+    cancelAnimationFrame(liveFrame.current);
+    cancelAnimationFrame(pixFrame.current);
+  }, []);
 
   /** The drawing's outline in the frame: its own rectangle, turned with the design and its placement. */
   const drawingBox = (f: Frame, g: Geometry = geo): Box => {
@@ -412,7 +504,7 @@ function StudioEditor() {
     setHadCutout(s.cut);
     setKeepWhite(s.keepWhite);
     if (selectedId && !s.objects.some((o) => o.id === selectedId)) setSelectedId(null);
-    setTick((t) => t + 1);
+    pixelsChanged();
   };
   const undo = () => {
     const prev = undoStack.current.pop();
@@ -433,7 +525,7 @@ function StudioEditor() {
 
   // ── pointer handling: tools, pinch-zoom, pan ──
   const pointers = useRef(new Map<number, { x: number; y: number; type: string }>());
-  const gesture = useRef<{ kind: 'paint' | 'pan' | 'pinch' | 'crop' | 'stroke' | 'move' | 'scale' | 'turn' | 'spin'; obj?: StudioObject; drawing?: boolean; place0?: Placement; spin0?: number; startDist?: number; startAngle?: number; smooth?: [number, number]; startSnap?: Snapshot; last?: [number, number]; z0?: number; pan0?: [number, number]; d0?: number; m0?: [number, number]; handle?: string; crop0?: Crop; g0?: [number, number] } | null>(null);
+  const gesture = useRef<{ kind: 'paint' | 'pan' | 'pinch' | 'crop' | 'stroke' | 'move' | 'scale' | 'turn' | 'spin'; obj?: StudioObject; drawing?: boolean; place0?: Placement; spin0?: number; startDist?: number; startAngle?: number; smooth?: [number, number]; startSnap?: Snapshot; last?: [number, number]; z0?: number; pan0?: [number, number]; d0?: number; m0?: [number, number]; handle?: string; crop0?: Crop; g0?: [number, number]; t?: number } | null>(null);
 
   const local = (e: React.PointerEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();
@@ -450,6 +542,18 @@ function StudioEditor() {
     return [p.x, p.y];
   };
 
+  /** The rubber / restore brush touched pixels between two points: rebuild that patch, once a frame. */
+  const brushed = (x0: number, y0: number, x1: number, y1: number, size: number) => {
+    const pad = size / 2 + 2;
+    const r = { x0: Math.min(x0, x1) - pad, y0: Math.min(y0, y1) - pad, x1: Math.max(x0, x1) + pad, y1: Math.max(y0, y1) + pad };
+    const d = pixDirty.current;
+    if (d !== 'all') pixDirty.current = d ? { x0: Math.min(d.x0, r.x0), y0: Math.min(d.y0, r.y0), x1: Math.max(d.x1, r.x1), y1: Math.max(d.y1, r.y1) } : r;
+    if (!pixFrame.current) pixFrame.current = requestAnimationFrame(() => {
+      pixFrame.current = 0;
+      setPixTick((t) => t + 1);
+    });
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!workRef.current || busy) return;
     // the canvas never takes focus itself: the words editor keeps it until we say otherwise
@@ -463,12 +567,13 @@ function StudioEditor() {
       if (gesture.current?.kind === 'stroke' && liveStroke.current) {
         liveStroke.current = null; // a pinch started mid-line: drop the half-drawn stroke
         undoStack.current.pop();
-        setTick((t) => t + 1);
+        livePredicted.current = [];
+        queueLive();
       }
       if (gesture.current?.kind === 'paint' && gesture.current.startSnap) {
         workRef.current.alpha.set(gesture.current.startSnap.alpha);
         undoStack.current.pop();
-        setTick((t) => t + 1);
+        pixelsChanged();
       }
       const [a, b] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', z0: view.zoom, pan0: [view.panX, view.panY], d0: Math.hypot(a!.x - b!.x, a!.y - b!.y), m0: [(a!.x + b!.x) / 2, (a!.y + b!.y) / 2] };
@@ -484,8 +589,9 @@ function StudioEditor() {
       const [gx, gy] = toGeoSpace(sx, sy);
       pushUndo();
       liveStroke.current = [gx / f.gw, gy / f.gh, e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5];
-      gesture.current = { kind: 'stroke', smooth: [gx, gy] };
-      setTick((t) => t + 1);
+      gesture.current = { kind: 'stroke', smooth: [gx, gy], t: e.timeStamp };
+      livePredicted.current = [];
+      queueLive();
       return;
     }
     if (tool === 'rotate') {
@@ -561,7 +667,7 @@ function StudioEditor() {
       if (ix < 0 || iy < 0 || ix >= workRef.current.w || iy >= workRef.current.h) return;
       pushUndo();
       removeColour(workRef.current, ix, iy, fussy, everywhere);
-      setTick((t) => t + 1);
+      pixelsChanged();
       return;
     }
     if (tool === 'erase' || tool === 'restore') {
@@ -571,7 +677,7 @@ function StudioEditor() {
       const size = brushInImage() * (e.pointerType === 'pen' ? 0.5 + (e.pressure || 0.5) : 1);
       dab(workRef.current, ix, iy, size, tool);
       gesture.current = { kind: 'paint', startSnap: snap, last: [ix, iy] };
-      setTick((t) => t + 1);
+      brushed(ix, iy, ix, iy, size);
       return;
     }
     if (tool === 'crop') {
@@ -616,18 +722,53 @@ function StudioEditor() {
     }
     if (gst.kind === 'stroke' && liveStroke.current) {
       const [gw, gh] = rotatedSize(workRef.current.w, workRef.current.h, geo.rotate);
-      const [gx, gy] = toGeoSpace(sx, sy);
-      // smoothing: follow the pointer with a little lag, which irons out wobble
-      const k = 1 - pen.smooth * 0.85;
-      const [px0, py0] = gst.smooth!;
-      const nx = px0 + (gx - px0) * k, ny = py0 + (gy - py0) * k;
-      const last = liveStroke.current;
-      const lx = last[last.length - 3]! * gw, ly = last[last.length - 2]! * gh;
-      if (Math.hypot(nx - lx, ny - ly) >= 0.6 && last.length < 4000 * 3) {
-        last.push(nx / gw, ny / gh, e.pointerType === 'pen' ? e.pressure || 0.5 : 0.5);
+      const V = viewMatrix(geo), Vi = V.inverse();
+      const r = canvasRef.current!.getBoundingClientRect();
+      const toGeo = (pe: PointerEvent) => Vi.transformPoint(new DOMPoint(pe.clientX - r.left, pe.clientY - r.top));
+      // every point the pen passed through since the last frame (a stylus reports 120–240 a second;
+      // the browser hands us one per frame), so a quick line stays a smooth curve, not a zigzag
+      const ne = e.nativeEvent;
+      const coalesced = typeof ne.getCoalescedEvents === 'function' ? ne.getCoalescedEvents() : [];
+      const evs = coalesced.length ? coalesced : [ne];
+      // smoothing: follow the pointer with a little lag, which irons out wobble — measured in time,
+      // so it feels the same however many points the pen reports
+      const follow = (t: number) => 1 - Math.pow(pen.smooth * 0.85, Math.min(4, Math.max(0.05, (t - gst.t!) / 16.7)));
+      // a new point once the pen has moved about a screen pixel (finer when zoomed in)
+      const minStep = Math.max(0.6, 0.75 / Math.max(0.0001, Math.abs(V.a)));
+      const pressure = (pe: PointerEvent) => (pe.pointerType === 'pen' ? pe.pressure || 0.5 : 0.5);
+      for (const pe of evs) {
+        const p = toGeo(pe);
+        const k = follow(pe.timeStamp);
+        const [px0, py0] = gst.smooth!;
+        const nx = px0 + (p.x - px0) * k, ny = py0 + (p.y - py0) * k;
+        gst.smooth = [nx, ny];
+        gst.t = Math.max(gst.t!, pe.timeStamp);
+        let last: number[] = liveStroke.current!;
+        const lx = last[last.length - 3]! * gw, ly = last[last.length - 2]! * gh;
+        if (Math.hypot(nx - lx, ny - ly) < minStep) continue;
+        if (last.length >= MAX_STROKE_POINTS * 3) {
+          // a very long line: keep what's drawn as its own line and carry straight on from its end
+          const done = last;
+          setObjects((os) => [...os, { id: newId(), type: 'stroke', colour: pen.colour, width: pen.width, points: done, texture: pen.texture }]);
+          last = liveStroke.current = done.slice(-3);
+        }
+        last.push(nx / gw, ny / gh, pressure(pe));
       }
-      gst.smooth = [nx, ny];
-      setTick((t) => t + 1);
+      // where the pen is heading (Chrome guesses a few ms ahead): shown at the tip, never kept
+      const predicted = typeof ne.getPredictedEvents === 'function' ? ne.getPredictedEvents() : [];
+      const ahead: number[] = [];
+      let [ax, ay] = gst.smooth!;
+      let at = gst.t!;
+      for (const pe of predicted) {
+        const p = toGeo(pe);
+        const k = 1 - Math.pow(pen.smooth * 0.85, Math.min(4, Math.max(0.05, (pe.timeStamp - at) / 16.7)));
+        ax += (p.x - ax) * k;
+        ay += (p.y - ay) * k;
+        at = Math.max(at, pe.timeStamp);
+        ahead.push(ax / gw, ay / gh, pressure(pe));
+      }
+      livePredicted.current = ahead;
+      queueLive();
       return;
     }
     if (gst.kind === 'spin') {
@@ -680,7 +821,7 @@ function StudioEditor() {
       const steps = Math.max(1, Math.ceil(Math.hypot(ix - lx, iy - ly) / Math.max(2, size / 4)));
       for (let i = 1; i <= steps; i++) dab(workRef.current, lx + ((ix - lx) * i) / steps, ly + ((iy - ly) * i) / steps, size, tool);
       gst.last = [ix, iy];
-      setTick((t) => t + 1);
+      brushed(lx, ly, ix, iy, size);
       return;
     }
     if (gst.kind === 'crop') {
@@ -715,6 +856,7 @@ function StudioEditor() {
     if (gesture.current?.kind === 'stroke' && liveStroke.current) {
       const points = liveStroke.current;
       liveStroke.current = null;
+      livePredicted.current = [];
       setObjects((os) => [...os, { id: newId(), type: 'stroke', colour: pen.colour, width: pen.width, points, texture: pen.texture }]);
     }
     pointers.current.delete(e.pointerId);
@@ -854,7 +996,7 @@ function StudioEditor() {
         await readMask(m.mask, workRef.current.alpha, workRef.current.w, workRef.current.h);
         setHadCutout(true);
         setKeepWhite(keep);
-        setTick((t) => t + 1);
+        pixelsChanged();
         toast('background removed ✨');
       }
     } finally {
@@ -899,7 +1041,7 @@ function StudioEditor() {
     setSelectedId(null);
     setHadCutout(false);
     setKeepWhite(false);
-    setTick((t) => t + 1);
+    pixelsChanged();
     setConfirmStart(false);
     fit();
   };
@@ -1366,6 +1508,8 @@ function StudioEditor() {
               <span className="animate-pulse">getting your drawing ready…</span>
             </div>
           )}
+          {/* the line being drawn, painted straight from the pen (see paintLive) — taps go through to the picture */}
+          {ready ? <canvas ref={liveRef} aria-hidden data-testid="studio-live-line" className="pointer-events-none absolute inset-0" /> : null}
           {/* the brush ring (see ringPx): white edge outside, cocoa inside, so it shows on any picture */}
           {ready ? (
             <div

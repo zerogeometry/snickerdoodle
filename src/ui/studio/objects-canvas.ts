@@ -132,7 +132,11 @@ export function drawObject(ctx: CanvasRenderingContext2D, o: StudioObject, f: Fr
   ctx.restore();
 }
 
-/** A pressure-varying pen line (round-capped segments) — same width rule as the server. */
+/**
+ * A pressure-varying pen line (round-capped segments) — same width rule as the server. Segments in a
+ * row of the same width go down as ONE path with round joins: the same line (the colour is always
+ * solid, so overlaps never darken), but a finger or mouse line is a single stroke instead of thousands.
+ */
 export function drawStroke(ctx: CanvasRenderingContext2D, o: Pick<StrokeObject, 'colour' | 'width' | 'points'>, f: Frame): void {
   if (!o.points.length) return;
   const base = Math.max(1, o.width * S(f));
@@ -141,18 +145,25 @@ export function drawStroke(ctx: CanvasRenderingContext2D, o: Pick<StrokeObject, 
   ctx.strokeStyle = o.colour;
   ctx.fillStyle = o.colour;
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   if (p.length === 3) {
     ctx.beginPath();
     ctx.arc(p[0]! * f.gw, p[1]! * f.gh, (base * (0.5 + p[2]!)) / 2, 0, Math.PI * 2);
     ctx.fill();
   }
+  let width = -1;
   for (let i = 3; i < p.length; i += 3) {
-    ctx.beginPath();
-    ctx.lineWidth = (base * (0.5 + p[i - 1]!) + base * (0.5 + p[i + 2]!)) / 2;
-    ctx.moveTo(p[i - 3]! * f.gw, p[i - 2]! * f.gh);
+    const w = (base * (0.5 + p[i - 1]!) + base * (0.5 + p[i + 2]!)) / 2;
+    if (w !== width) {
+      if (width >= 0) ctx.stroke();
+      width = w;
+      ctx.beginPath();
+      ctx.lineWidth = w;
+      ctx.moveTo(p[i - 3]! * f.gw, p[i - 2]! * f.gh);
+    }
     ctx.lineTo(p[i]! * f.gw, p[i + 1]! * f.gh);
-    ctx.stroke();
   }
+  if (width >= 0) ctx.stroke();
   ctx.restore();
 }
 
@@ -230,9 +241,40 @@ function tileCanvas(kind: Exclude<TextureKind, 'smooth'>, part: 'mask' | 'dark' 
 let scratch: HTMLCanvasElement | null = null;
 
 /**
+ * Where an object can leave marks, in geometry px — its box, with room to spare for outlines, the
+ * overhang of handwriting fonts and the like. Lines know their own reach exactly.
+ */
+export function paintArea(o: StudioObject | Pick<StrokeObject, 'type' | 'width' | 'points'>, f: Frame): Box {
+  if (o.type === 'stroke') return strokeBounds(o as StrokeObject, f);
+  const b = boxOf(o as StudioObject, f);
+  const pad = Math.max(b.w, b.h) * 0.3;
+  return { ...b, w: b.w + pad * 2, h: b.h + pad * 2 };
+}
+
+/** A geometry-px box as whole device pixels on a canvas (clamped to it); null when it's off it. */
+function deviceRect(b: Box, M: DOMMatrix, W: number, H: number): { x: number; y: number; w: number; h: number } | null {
+  const a = (b.rotation * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [lx, ly] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    const gx = b.cx + (lx * b.w * c) / 2 - (ly * b.h * s) / 2, gy = b.cy + (lx * b.w * s) / 2 + (ly * b.h * c) / 2;
+    const p = M.transformPoint(new DOMPoint(gx, gy));
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  const rx0 = Math.max(0, Math.floor(x0) - 2), ry0 = Math.max(0, Math.floor(y0) - 2);
+  const rx1 = Math.min(W, Math.ceil(x1) + 2), ry1 = Math.min(H, Math.ceil(y1) + 2);
+  return rx1 > rx0 && ry1 > ry0 ? { x: rx0, y: ry0, w: rx1 - rx0, h: ry1 - ry0 } : null;
+}
+
+/**
  * Draw one object WITH its texture onto `ctx`. `M` maps geometry px → device px (the canvas's
  * own transform); `clip` is the picture's visible area in geometry px. Textured objects are drawn
  * on a scratch layer, cut by the grain mask, shaded, then laid on — like the server does.
+ *
+ * `area` (see paintArea) keeps that work to the patch the object can touch — 4 Dec 2026: every
+ * crayon line re-did the whole screen, three times over, so drawing slowed with every line.
  */
 export function drawTextured(
   ctx: CanvasRenderingContext2D,
@@ -240,8 +282,16 @@ export function drawTextured(
   f: Frame,
   M: DOMMatrix,
   clip: { x: number; y: number; w: number; h: number },
+  area?: Box,
 ): void {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  const r = area ? deviceRect(area, M, W, H) : { x: 0, y: 0, w: W, h: H };
+  if (!r) return; // nothing of it on screen
   const apply = (c: CanvasRenderingContext2D) => {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.beginPath();
+    c.rect(r.x, r.y, r.w, r.h);
+    c.clip();
     c.setTransform(M);
     c.beginPath();
     c.rect(clip.x, clip.y, clip.w, clip.h);
@@ -254,7 +304,6 @@ export function drawTextured(
     ctx.restore();
     return;
   }
-  const W = ctx.canvas.width, H = ctx.canvas.height;
   scratch ??= document.createElement('canvas');
   if (scratch.width !== W || scratch.height !== H) {
     scratch.width = W;
@@ -263,7 +312,7 @@ export function drawTextured(
   const s = scratch.getContext('2d')!;
   s.save();
   s.setTransform(1, 0, 0, 1, 0, 0);
-  s.clearRect(0, 0, W, H);
+  s.clearRect(r.x, r.y, r.w, r.h);
   apply(s);
   const T = TEXTURE_TILE_FRAC * S(f);
   const grain = (part: 'mask' | 'dark' | 'light', op: GlobalCompositeOperation) => {
@@ -280,6 +329,6 @@ export function drawTextured(
   s.restore();
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(scratch, 0, 0);
+  ctx.drawImage(scratch, r.x, r.y, r.w, r.h, r.x, r.y, r.w, r.h);
   ctx.restore();
 }
