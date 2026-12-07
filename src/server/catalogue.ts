@@ -207,13 +207,13 @@ function kidsTeeVariants(): VariantDef[] {
 // Adult tee: Stanley/Stella Sparker 2.0 (STTU171) — a UNISEX organic heavy tee, the grown-up
 // sibling of the kids' Mini Creator (the family matching set stays in one garment family).
 // Size + colour are Prodigi attributes; £12 cost in every colour, GB lab uk9.
-// Print canvas 396×498mm: Prodigi's printAreaSizes = 4677×5881px (@300dpi — the full 16×20″
-// DTG platen), IDENTICAL for every size — re-verified via GET /v4.0/products/TEE-SS-STTM559,
-// 2026-10-15.
+// Print canvas 320×500mm: Prodigi's printAreaSizes = 3779×5905px (@300dpi), IDENTICAL for every
+// size and colour. It was 396×498mm (4677×5881px, the full 16×20″ platen) until Prodigi narrowed
+// it; the weekly spec check caught the change on 7 Dec 2026 (GET /v4.0/products/TEE-SS-STTM559).
 function adultTeeVariants(): VariantDef[] {
   return ADULT_TEE_SIZES.flatMap((s) =>
     ADULT_TEE_COLOURS.map((c) => ({
-      size: s, colour: c.name, pricePence: 3200, ...exactPx({ w: 4677, h: 5881 }, 300), gateDpi: 150,
+      size: s, colour: c.name, pricePence: 3200, ...exactPx({ w: 3779, h: 5905 }, 300), gateDpi: 150,
       prodigiSku: 'TEE-SS-STTM559', prodigiAttrs: { size: s.toLowerCase(), color: c.attr }, printTo: ['front'],
       ...(s === 'M' && c.name === 'white' ? { default: true } : {}), // sizes display XS→2XL; M is the sane default
     })),

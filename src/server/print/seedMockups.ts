@@ -402,10 +402,10 @@ export function plan(key: string, attrs: Record<string, string>): Plan | null {
     // scripts/derive-garment-photo-blanks.mjs (white from the coloured packshot's dominant
     // channel, cropped to the garment) — which MEASURES the torso and emits these region
     // fractions: print at its true physical ratio (kids 260mm on the 330mm 3-4y torso =
-    // 78.8%; adult 396mm on 555mm M = 71.4%, same photo; bodysuit capped at 80% pending
+    // 78.8%; adult 320mm on 555mm M = 57.7%, same photo; bodysuit capped at 80% pending
     // the Rabbit Skins chart). Re-run the script if the sources change.
     // Tees: the photo in the variant's OWN colour (derived per colour from the real packshot), and
-    // the print at its TRUE physical size for THAT size — the print is fixed (26×26 / 40×50cm),
+    // the print at its TRUE physical size for THAT size — the print is fixed (26×26 / 32×50cm),
     // the tee isn't, so it fills more of a 3–4y than a 12–14y (src/lib/garments.ts). White prints
     // ink only (multiply); coloured tees print on a white underbase, so the art sits OVER the
     // fabric — paper left round a drawing shows as the pale rectangle it would print as.
