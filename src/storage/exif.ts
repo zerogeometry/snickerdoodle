@@ -48,12 +48,29 @@ export async function stripExif(input: Buffer): Promise<SanitisedImage> {
   // An iPhone photo (HEIC) is decoded by our own libheif (src/storage/heic.ts — sharp can't) and kept as
   // a JPEG: it's a photo, opaque, and a 20MP PNG would be ten times the bytes for nothing.
   if (isHevcHeif(meta)) return sanitised(await (await decodeHeic(input)).removeAlpha().jpeg({ quality: 92 }).toBuffer({ resolveWithObject: true }));
-  const rotated = sharp(input, { failOn: 'none', limitInputPixels: MAX_UPLOAD_PIXELS }).rotate(); // no withMetadata() ⇒ metadata dropped
+  const rotated = sharp(await eightBitIfLabelled(input, meta), { failOn: 'none', limitInputPixels: MAX_UPLOAD_PIXELS }).rotate(); // no withMetadata() ⇒ metadata dropped
   // A format we don't store as itself (an SVG, which is flattened; an AVIF-coded HEIF; …) is re-encoded as PNG, so
   // the stored type always says what the bytes ARE (07-B17: an SVG was labelled octet-stream).
   const keepsFormat = !!meta.format && meta.format in FORMAT_TO_MIME;
   const pipeline = keepsFormat ? rotated : rotated.png();
   return sanitised(await pipeline.toBuffer({ resolveWithObject: true }));
+}
+
+/**
+ * A 16-bit colour picture that carries a colour profile (some art apps, scanners and photo editors save
+ * these) is read WRONGLY by the image library when it converts the profile — duller and shifted (a
+ * red 200,60,40 came out 184,70,49; 7 Dec 2026). Converting from an 8-bit copy is exact, so: first
+ * an 8-bit copy, turned the right way up, still in its own colour profile (no other metadata), and
+ * the normal road converts that. Anything else passes through untouched.
+ */
+async function eightBitIfLabelled(input: Buffer, meta: { depth?: string; icc?: Buffer; channels?: number }): Promise<Buffer> {
+  if (meta.depth !== 'ushort' || !meta.icc?.length || (meta.channels ?? 0) < 3) return input;
+  return sharp(input, { failOn: 'none', limitInputPixels: MAX_UPLOAD_PIXELS })
+    .rotate()
+    .keepIccProfile()
+    .toColourspace('srgb') // 8 bits a channel, numbers unchanged — the profile still says what they mean
+    .png({ compressionLevel: 0, adaptiveFiltering: false })
+    .toBuffer();
 }
 
 function sanitised({ data: buffer, info }: { data: Buffer; info: OutputInfo }): SanitisedImage {
