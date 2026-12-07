@@ -27,7 +27,7 @@ describe('garments', () => {
     for (const chest of Object.values(ADULT_TEE_CHEST_MM)) {
       const r = teePrintRegion(ADULT_TEE_PRINT_MM, chest);
       const photoAspect = ((r.x1 - r.x0) * TEE_PHOTO.aspect) / (r.y1 - r.y0);
-      expect(photoAspect).toBeCloseTo(396 / 498, 3);
+      expect(photoAspect).toBeCloseTo(320 / 500, 3);
       expect(r.x0).toBeGreaterThan(0);
       expect(r.y1).toBeLessThan(1);
     }

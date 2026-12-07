@@ -95,7 +95,8 @@ describe('the DPI gate doesn’t get stricter now the big frames, the sack and t
     { name: '24×32″ frame', key: 'framedPrint', match: (a) => a.size === '24×32″' && a.orientation === 'portrait' && a.colour === 'gold', old: before(610, 813) },
     { name: 'christmas sack', key: 'sack', match: () => true, old: before(320, 500) },
     { name: 'kids tee', key: 'kidsTee', match: (a) => a.colour === 'white', old: garmentBefore(260, 260) },
-    { name: 'adult tee', key: 'adultTee', match: (a) => a.colour === 'white', old: garmentBefore(396, 498) },
+    // Prodigi's own print area (320×500mm since Dec 2026, was 396×498): the test is about the dpi, not the area
+    { name: 'adult tee', key: 'adultTee', match: (a) => a.colour === 'white', old: garmentBefore(320, 500) },
     { name: 'kids jumper', key: 'kidsJumper', match: () => true, old: garmentBefore(260, 260) },
     { name: 'christmas jumper', key: 'christmasJumper', match: () => true, old: garmentBefore(390, 490) },
   ];

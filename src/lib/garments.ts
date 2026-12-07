@@ -5,8 +5,9 @@
  * Kids:  Mini Creator 2.0 (STTK184, Prodigi TEE-SS-STTK909) — 100% organic ringspun cotton.
  *        Front print 260×260mm (3070×3070px @300dpi), the SAME for every size.
  * Adult: Sparker 2.0 heavy unisex (STTU171, Prodigi TEE-SS-STTM559) — 100% organic ringspun.
- *        Front print 396×498mm (4677×5881px, the full 16×20″ platen), the SAME for every size.
- * Both re-verified against GET /v4.0/products on 2026-10-15; both quote from GB lab uk9.
+ *        Front print 320×500mm (3779×5905px @300dpi), the SAME for every size. Prodigi narrowed it
+ *        from 396×498mm (the full 16×20″ platen); the weekly spec check caught it on 7 Dec 2026.
+ * Kids re-verified against GET /v4.0/products on 2026-10-15; both quote from GB lab uk9.
  */
 
 export interface GarmentColour {
@@ -150,7 +151,7 @@ export const ADULT_TEE_CHEST_MM: Record<string, number> = { XS: 495, S: 525, M: 
 export const KIDS_TEE_SIZES = Object.keys(KIDS_TEE_CHEST_MM);
 export const ADULT_TEE_SIZES = Object.keys(ADULT_TEE_CHEST_MM);
 export const KIDS_TEE_PRINT_MM = { w: 260, h: 260 } as const;
-export const ADULT_TEE_PRINT_MM = { w: 396, h: 498 } as const;
+export const ADULT_TEE_PRINT_MM = { w: 320, h: 500 } as const; // 3779×5905px @300dpi (396×498 until Dec 2026)
 
 /** A flat garment photo's measured geometry (scripts/derive-garment-photo-blanks.mjs): the torso's
  * width and centre as fractions of the photo width, the top of the print panel as a fraction of its
