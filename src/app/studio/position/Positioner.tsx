@@ -1,7 +1,7 @@
 'use client';
 
 import { tiltedRect } from '@/lib/studio-geometry';
-import { IconAlertTriangle, IconArrowBackUp, IconArrowForwardUp, IconCircleCheck, IconRotateClockwise, IconShoppingBag, IconSparkles, IconX } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowBackUp, IconArrowForwardUp, IconCircleCheck, IconRotateClockwise, IconShoppingBag } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/ui/primitives/Button';
@@ -12,7 +12,6 @@ import { gbp, toast, useBasket, usePlacements, useSelection } from '@/lib/store'
 import { defaultTransformFor } from '@/lib/catalogue-view';
 import type { ProductKey } from '@/ui/components/ProductArt';
 import { renderPreviewAction, type RenderPreviewResult } from '@/app/actions/render';
-import { removeBackgroundAction } from '@/app/actions/magic';
 import { mockupContextAction, type MockupContext } from '@/app/actions/mockup';
 import {
   artWindowOf,
@@ -122,7 +121,6 @@ function PositionerEditor({ data, draft = false, returnTo, focusVariantId }: Pos
   const [result, setResult] = useState<RenderPreviewResult | null>(null);
   // starts on the design the parent is placing (their Studio save / lifted cutout), not the original
   const [cutout, setCutout] = useState<{ url: string; sourceObjectId: string } | null>(data.keepsakes[0]?.design ?? null);
-  const [removing, setRemoving] = useState(false);
   // The product context: blank photo + print-area quad (+ silhouette mask) — so the image
   // is placed ON the product, not on an abstract canvas. Falls back to the flat canvas.
   const [ctx, setCtx] = useState<MockupContext | null>(null);
@@ -429,30 +427,6 @@ function PositionerEditor({ data, draft = false, returnTo, focusVariantId }: Pos
       setResult(res);
     } finally {
       setRendering(false);
-    }
-  };
-
-  // Self-hosted magic edit — remove the background (in-region, never a third party).
-  const removeBg = async () => {
-    if (removing) return;
-    setRemoving(true);
-    try {
-      const res = await removeBackgroundAction({ assetId: keepsake.id });
-      if (res.ok) {
-        setCutout({ url: res.url, sourceObjectId: res.sourceObjectId });
-        setResult(null);
-        toast('background removed ✨');
-      } else if (res.reason === 'budget') {
-        toast('that’s all your magic edits for now');
-      } else if (res.reason === 'too-many') {
-        toast(TOO_MANY_COPY);
-      } else if (res.reason === 'nochange') {
-        toast('we couldn’t find a clean background to remove on this one');
-      } else {
-        toast('couldn’t do that — try again');
-      }
-    } finally {
-      setRemoving(false);
     }
   };
 
@@ -1416,32 +1390,8 @@ function PositionerEditor({ data, draft = false, returnTo, focusVariantId }: Pos
 
           {livePlace === 'desktop' ? renderLivePreview('desktop') : null}
 
-          {/* a design from the Studio already has its background handled there — no second remover */}
-          {keepsake.design ? null : (<>
-          <p className="mt-5 text-[11px] font-extrabold uppercase tracking-wide text-ink-soft">Magic</p>
-          <div className="mt-2 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={removeBg}
-              disabled={removing}
-              className={`press inline-flex min-h-11 items-center gap-1.5 rounded-pill border-2 px-3.5 text-xs font-bold disabled:opacity-50 ${
-                cutout ? 'border-leaf bg-leaf-pale text-green-save' : 'border-cobalt bg-paper text-cobalt hover:bg-sky-pale'
-              }`}
-            >
-              <Icon icon={cutout ? IconCircleCheck : IconSparkles} size={14} />
-              {removing ? 'removing…' : cutout ? 'background removed' : 'remove background'}
-            </button>
-            {cutout ? (
-              <button
-                type="button"
-                onClick={() => { setCutout(null); setResult(null); }}
-                className="inline-flex min-h-11 items-center gap-1 px-1 text-xs font-bold text-ink-soft hover:text-cinnamon"
-              >
-                <Icon icon={IconX} size={13} /> undo
-              </button>
-            ) : null}
-          </div>
-          </>)}
+          {/* No background remover here (founder, 7 Dec 2026): it clashed with the Studio's own, wasn't
+              remembered across edits, and isn't needed — backgrounds are handled in the Studio. */}
 
           {/* Primary action: a thumb-zone dock on phones (kraft, like the landing's), inline from md. */}
           <div className="pb-safe kraft fixed inset-x-0 bottom-0 z-30 rounded-t-[22px] border-t-2 border-cocoa/10 px-4 pt-3 shadow-[0_-6px_18px_color-mix(in_srgb,var(--color-cocoa)_12%,transparent)] md:static md:z-auto md:mt-5 md:rounded-none md:border-0 md:bg-transparent md:bg-none md:p-0 md:shadow-none">
