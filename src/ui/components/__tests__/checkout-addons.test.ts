@@ -50,8 +50,10 @@ describe('checkout add-ons', () => {
 
   it('only a REAL saving is claimed — a card from another lab says nothing about savings', () => {
     const html = renderToStaticMarkup(createElement(CheckoutAddOns, { addOns: [SACK, CARD], items: [BUNDLE_LINE], gift: false }));
-    expect(html.match(/off — it comes in the same parcel/g)).toHaveLength(1);
-    expect(html).toContain('£3 off — it comes in the same parcel');
+    expect(html.match(/>save £\d/g)).toHaveLength(1); // one bubble, on the sack only
+    expect(html).toContain('save £3');
+    // never a reason why (founder, 8 Dec 2026)
+    expect(html).not.toMatch(/same parcel|postage|posting/i);
   });
 
   it('nothing without a drawing in the basket', () => {

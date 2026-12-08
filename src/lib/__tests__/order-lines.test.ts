@@ -40,7 +40,7 @@ describe('05-B5: how an order reads on the receipt and the orders page', () => {
 
   it('lists only the savings the order got', () => {
     expect(receiptSavings({ joinSavingPence: 0, familySetSavingPence: 0, parcelSavingPence: 900, multiBuySavingPence: 540, promoSavingPence: 0, creditAppliedPence: 0 })).toEqual([
-      { label: 'same-parcel saving', pence: 900 },
+      { label: 'add more & save', pence: 900 },
       { label: 'buy more & save', pence: 540 },
     ]);
   });

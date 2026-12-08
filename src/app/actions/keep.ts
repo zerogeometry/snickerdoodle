@@ -98,22 +98,23 @@ export async function fileKeepsakeAction(assetId: string, childId: string | null
 }
 
 /**
- * Where the keep tab's photos will go, for its "whose corner" choice: the family a keep lands in (the same one
+ * Where the keep tab's photos will go (and the "who's this for?" family list), for its "whose corner" choice: the family a keep lands in (the same one
  * keepUpload picks) and the little ones a new keepsake there may be filed under (src/authz filingChoicesFor —
  * the adder of an unfiled keepsake: every little one in that family). First names only.
  */
-export async function keepTargetsAction(): Promise<{ ok: boolean; needsAuth?: boolean; children: { id: string; firstName: string }[] }> {
+export async function keepTargetsAction(): Promise<{ ok: boolean; needsAuth?: boolean; children: { id: string; firstName: string }[]; canAdd: boolean }> {
   const account = await getCurrentAccount();
-  if (!account) return { ok: false, needsAuth: true, children: [] };
+  if (!account) return { ok: false, needsAuth: true, children: [], canAdd: true };
   const db = getDb();
-  const { familyId } = await resolveKeepFamily(db, account.id, account.name);
+  const { familyId, isOwner } = await resolveKeepFamily(db, account.id, account.name);
   const viewer = await resolveViewerContext(db, account.id, familyId);
   const kids = await familyChildRefs(db, familyId);
   // a keepsake they're about to add: they're its adder, nobody else has a say yet
   const fresh = { id: 'new', familyId, uploaderAccountId: account.id, controllerAccountId: account.id, childSubjectId: null, visibility: 'FAMILY' as const, parentLimit: null, heldForReview: false };
   const allowed = new Set(filingChoicesFor(fresh, viewer, kids)?.childIds ?? []);
   const rows = await db.select({ id: children.id, firstName: children.firstName }).from(children).where(eq(children.familyId, familyId));
-  return { ok: true, children: rows.filter((c) => allowed.has(c.id)).sort((a, b) => a.firstName.localeCompare(b.firstName)) };
+  // canAdd: only the family's owner adds a little one (keepAndFileCreations creates one only for them — 04-B3)
+  return { ok: true, children: rows.filter((c) => allowed.has(c.id)).sort((a, b) => a.firstName.localeCompare(b.firstName)), canAdd: isOwner };
 }
 
 /** On the sign-in page: a guest's "+ keepsake" — keep it once THIS email signs in (claim-checked). */
