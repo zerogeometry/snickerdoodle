@@ -100,7 +100,7 @@ export const CHRISTMAS_LAST_ORDER: Record<number, { provisional: boolean; byRout
     provisional: true,
     byRoute: {
       uk9: '2026-12-12', // Royal Mail Tracked 48: bauble, sack, tea towel, socks, tees, hoodies, kids jumper, placemats, coasters, the family bundle — PRODIGI'S OWN date (Standard, UK, published 30 Oct: ornaments, sacks, tea towels, coasters, placemats)
-      uk3: '2026-12-14', // FedEx Economy: apron, cushion, blanket
+      uk3: '2026-12-13', // FedEx Economy: apron, cushion, blanket — was the 14th; a cushion takes Prodigi up to 5 working days to make, so a Monday 14th order could land 29 Dec (src/lib/delivery.ts, 8 Dec 2026)
       uk5: '2026-12-11', // Royal Mail RM24 (untracked): plastic ball, mugs
       uk7: '2026-12-10', // Guernsey Post: cards + card packs
       uk15: '2026-12-11', // the calendar lab ("Mixed" carrier, no express)

@@ -1,4 +1,5 @@
-import { routeOf, type Route } from './season';
+import { formatShortDate } from './season';
+import { addWorkingDays, ukIsoDate } from './working-days';
 
 /**
  * What we can honestly say about delivery. Every price has free delivery baked in, but not every
@@ -72,28 +73,91 @@ export function planShipments(
 export const shipsTracked = (key: string): boolean => !isOf(UNTRACKED_STANDARD_KEYS, key);
 
 /**
- * How long an order takes, in UK WORKING days, per lab + carrier route (src/lib/season.ts): HANDLING
- * is making it (every piece is printed to order — season.ts allows ~3 working days), TRANSIT is the
- * carrier's own service level. For search engines + Merchant Center (`shippingDetails`, the feed's
- * handling/transit times) — honest ranges, not promises. ESTIMATES from the carriers' published
- * service levels until Prodigi confirms per-lab production times; edit here, nowhere else.
+ * How long an order takes, in UK WORKING days (founder, 8 Dec 2026: "when is my stuff arriving?").
+ *  - LEAD (handling): how long Prodigi takes to make + dispatch it — read from each product's own page on
+ *    prodigi.com (8 Dec 2026), product by product, in {@link LEAD_DAYS};
+ *  - TRANSIT: the post, by the order's shipping method — the founder's figures: Standard 1–4 working days,
+ *    Express 1–2 ({@link TRANSIT_DAYS}).
+ * One source for the checkout's arrival dates, the product pages, search engines (`shippingDetails`) and the
+ * Merchant feed. Edit here, nowhere else.
  */
-export const DELIVERY_DAYS: Record<Route, { handling: [number, number]; transit: [number, number] }> = {
-  uk9: { handling: [1, 3], transit: [2, 3] }, // Royal Mail Tracked 48
-  uk3: { handling: [1, 3], transit: [2, 4] }, // FedEx Economy
-  uk5: { handling: [1, 3], transit: [1, 2] }, // Royal Mail 24 (untracked)
-  uk7: { handling: [1, 3], transit: [2, 5] }, // Guernsey Post (cards)
-  uk15: { handling: [1, 3], transit: [2, 5] }, // the calendar lab ("Mixed" carrier)
-  gb2: { handling: [1, 3], transit: [1, 2] }, // Royal Mail 24 (untracked): wrapping paper
-  gb3: { handling: [1, 3], transit: [2, 4] }, // Evri
-  uk2: { handling: [1, 3], transit: [1, 2] }, // Royal Mail 1st Class
-  uk6: { handling: [1, 3], transit: [1, 2] }, // Express (phone cases)
-  uk6std: { handling: [1, 3], transit: [2, 3] }, // Royal Mail Standard Tracked (the watch strap)
-  other: { handling: [1, 3], transit: [2, 5] }, // unmapped: the widest range, to be safe
+export const TRANSIT_DAYS = { Standard: [1, 4], Express: [1, 2] } as const satisfies Record<'Standard' | 'Express', readonly [number, number]>;
+
+/** Make + dispatch, working days, per product we sell — each product page's "Production time" on prodigi.com (read 8 Dec
+ * 2026; given in hours, 24h = one working day: the coaster page's "120 hours" also says "within five working days"). */
+export const LEAD_DAYS: Record<string, readonly [number, number]> = {
+  framedPrint: [3, 3], // “72 hours”, https://www.prodigi.com/products/wall-art/framed-prints/classic-frames/
+  multiPhotoFrame: [3, 3], // “72 hours”, https://www.prodigi.com/products/wall-art/framed-prints/multi-photo-frames/
+  mug: [3, 3], // “72 hours”, https://www.prodigi.com/products/home-and-living/drinkware/coloured-photo-mugs/
+  cushion: [3, 5], // “72-120 hours”, https://www.prodigi.com/products/home-and-living/cushions-and-pillows/cushions/
+  blanket: [3, 3], // “72 hours”, https://www.prodigi.com/products/home-and-living/rugs-and-blankets/fleece-blankets/
+  kidsTee: [3, 5], // “72-120 hours”, https://www.prodigi.com/products/kids-clothing/kids-t-shirts/stanley-stella-mini-creator-sttk909/
+  adultTee: [3, 5], // “72-120 hours”, https://www.prodigi.com/products/mens-clothing/t-shirts/classic/stanley-stella-sparker-sttm559/
+  socks: [5, 5], // “120 hours”, https://www.prodigi.com/products/accessories/footwear/ankle-socks/ (+ tube-socks)
+  jigsaw: [3, 3], // “72 hours”, https://www.prodigi.com/products/sport-and-games/jigsaw-puzzles/
+  playingCards: [3, 3], // “72 hours”, https://www.prodigi.com/products/sport-and-games/playing-cards/
+  card: [1, 1], // “24 hours”, https://www.prodigi.com/products/cards-and-stationery/greetings-cards/classic-greetings-cards/
+  cardPack: [1, 1], // “24 hours” (the same card)
+  calendar: [5, 5], // “120 hours”, https://www.prodigi.com/products/cards-and-stationery/calendars/calendars/
+  wrappingPaper: [3, 3], // “72 hours”, https://www.prodigi.com/products/cards-and-stationery/wrapping-paper/wrapping-paper/
+  ceramicOrnament: [3, 5], // “72-120 hours”, https://www.prodigi.com/products/home-and-living/christmas/ceramic-christmas-tree-ornaments/
+  christmasBauble: [3, 3], // “72 hours”, https://www.prodigi.com/products/home-and-living/christmas/christmas-baubles/
+  placemat: [5, 5], // “120 hours”, https://www.prodigi.com/products/home-and-living/kitchen-and-dining/wooden-placemats/
+  coaster: [5, 5], // “120 hours”, https://www.prodigi.com/products/home-and-living/kitchen-and-dining/wooden-coasters/ ("within five working days")
+  christmasBundle: [5, 5], // the slowest of its placemats, coasters + ornaments
+  teaTowel: [3, 5], // “72-120 hours”, https://www.prodigi.com/products/home-and-living/kitchen-and-dining/tea-towels/
+  heightChart: [1, 3], // “24-72 hours”, https://www.prodigi.com/products/prints-and-posters/poster-hangers/height-chart/
+  phoneCase: [2, 3], // “48-72 hours”, https://www.prodigi.com/products/technology/phone-cases/tough-phone-case/ (+ snap-phone-case)
+  watchStrap: [2, 3], // “48-72 hours”, https://www.prodigi.com/products/technology/watch-straps/apple-watch-strap/
+};
+/** A product we haven't looked up: the slowest lead time we know, so a date is never too early. */
+const UNKNOWN_LEAD = (): readonly [number, number] => {
+  const all = Object.values(LEAD_DAYS);
+  return [Math.max(...all.map((l) => l[0])), Math.max(...all.map((l) => l[1]))] as const;
 };
 
-/** Handling + transit working days for a product (by its route). */
-export const deliveryDays = (productKey: string) => DELIVERY_DAYS[routeOf(productKey)];
+/** The product a line key belongs to (`mug-11oz-blue` → `mug`; a key we sell as-is stays itself). */
+const productOf = (key: string): string => Object.keys(LEAD_DAYS).filter((k) => isOf([k], key)).sort((a, b) => b.length - a.length)[0] ?? key.split('-')[0]!;
+
+/** Make + dispatch working days for a product or line key. */
+export function leadDays(key: string): readonly [number, number] {
+  return LEAD_DAYS[productOf(key)] ?? UNKNOWN_LEAD();
+}
+
+/**
+ * How ONE line travels, as the customer should hear it: the phone case goes Express (tracked — {@link planShipments}),
+ * everything else Standard. (When Prodigi's Standard post for a case is already tracked it goes Standard instead — the
+ * founder's rule, 26 Nov — Royal Mail Tracked 48, near enough the same.)
+ */
+export function lineDelivery(key: string): { method: 'Standard' | 'Express'; lead: readonly [number, number]; transit: readonly [number, number] } {
+  const method = isExpressForTracking(key) ? 'Express' : 'Standard';
+  return { method, lead: leadDays(key), transit: TRANSIT_DAYS[method] };
+}
+
+/** Handling + transit working days for a product — for search engines + the Merchant feed. */
+export const deliveryDays = (productKey: string): { handling: [number, number]; transit: [number, number] } => {
+  const d = lineDelivery(productKey);
+  return { handling: [d.lead[0], d.lead[1]], transit: [d.transit[0], d.transit[1]] };
+};
+
+/** When a line should arrive, ordered on `now`: UK dates (YYYY-MM-DD), working days only. */
+export function arrivalWindow(key: string, now: Date): { method: 'Standard' | 'Express'; from: string; to: string } {
+  const d = lineDelivery(key);
+  const today = ukIsoDate(now);
+  return { method: d.method, from: addWorkingDays(today, d.lead[0] + d.transit[0]), to: addWorkingDays(today, d.lead[1] + d.transit[1]) };
+}
+
+/** Do these lines arrive in different windows (made in different places, by different post)? */
+export function arrivesSeparately(keys: readonly string[], now: Date): boolean {
+  return new Set(keys.map((k) => { const w = arrivalWindow(k, now); return `${w.from}|${w.to}`; })).size > 1;
+}
+
+/** "thu 10 – tue 15 dec" (the same month once), "wed 30 dec – mon 4 jan", or one day. */
+export function formatWindow(from: string, to: string): string {
+  if (from === to) return formatShortDate(from);
+  const [a, b] = [formatShortDate(from), formatShortDate(to)];
+  return from.slice(0, 7) === to.slice(0, 7) ? `${a.replace(/ [a-z]+$/, '')} – ${b}` : `${a} – ${b}`;
+}
 
 /** The delivery line for one product, or for a basket of them (tracked only if EVERY line is). */
 export function deliveryLine(keys: string | readonly string[]): string {
