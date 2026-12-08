@@ -286,6 +286,51 @@ async function heicToJpeg(dataUrl: string, name: string): Promise<string | null>
   }
 }
 
+/**
+ * COLOUR SELF-CHECK (founder, 7 Dec 2026: colours must survive the upload on every device). Shrinking a
+ * big photo redraws it in the browser, and a browser that mishandles colour profiles (Firefox on some
+ * screens; older browsers) would quietly change the colours. So the browser first redraws this tiny
+ * Display-P3 picture of a known red (sRGB 200,60,40; its raw P3 numbers are 185,71,50) and we look:
+ * the right red back = it converts colour properly. Anything else = we don't trust its redraw, and the
+ * photo goes up untouched for our server to convert (tested for every format — src/storage). Started
+ * once, as soon as the page loads; a 425-byte picture, decoded in a millisecond — nothing waits on it.
+ */
+const COLOUR_PROBE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAABP2lDQ1BpY2MAABiVfZC/SwJxGMY/l5V1WBA5Fhyh0FAQOdRSgRcFQRFqoDadp2agctz3wuZqqiVqibamGiJoaGjSsTEIHCv8AxoKaujHxVcHLahneT88PC/vywPKY94siHYNCkXHjsyHtXgiqXlrePDTTS+DhimsxehcDEAYJWE6dp4feq2iyHk3mjOK6a3amb23O/MWnL4+eApUL/hfajojTOADCJiW7YCiAUMlx5I8C/jNnJEGJQ6M2PFEEpQd6a81+EhyqsHnku1YRAelAmhrLZxq4UJ+Q96Vkt/7MsWVKNAFDCBYJoT+R6azntHRGQPZ1+8eRDY03tjyhaHj3nVfguA9hM99130/cd2vJfAcQ8Xf3N9+gKmypKa3UIbLCVCvmt7wJPSpcLNpGbZRtzxAW3Ydnk+hJwH9t6CufgN5X15BavQKkAAAAAlwSFlzAAAD6AAAA+gBtXtSawAAABBJREFUCNdj2OluBEQMEAoAI6IEyQMsL1gAAAAASUVORK5CYII=';
+export const COLOUR_PROBE_SRGB = [200, 60, 40] as const;
+/** Is a redrawn probe pixel the right red? (within a few steps: JPEG and rounding wobble) */
+export const probeColourOk = (rgb: ArrayLike<number>): boolean => COLOUR_PROBE_SRGB.every((v, i) => Math.abs((rgb[i] ?? -99) - v) <= 6);
+
+let colourCheck: Promise<boolean> | undefined;
+/** Does this browser keep colours right when it redraws a picture? Asked once per page load; any doubt = no. */
+export function browserKeepsColour(): Promise<boolean> {
+  colourCheck ??= new Promise<boolean>((resolve) => {
+    if (typeof document === 'undefined') return resolve(false);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 2;
+        canvas.height = 2;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(false);
+        ctx.drawImage(img, 0, 0);
+        resolve(probeColourOk(ctx.getImageData(0, 0, 1, 1).data));
+      } catch {
+        resolve(false);
+      }
+    };
+    img.onerror = () => resolve(false);
+    img.src = COLOUR_PROBE;
+  });
+  return colourCheck;
+}
+if (typeof window !== 'undefined') void browserKeepsColour(); // answer ready before anyone picks a photo
+
+/** The biggest photo we'll send up as it is when the browser can't be trusted to shrink it (the
+ * upload limit is 25MB direct / 20MB inline — this leaves room). Bigger than this still gets shrunk. */
+const SEND_AS_IS_BYTES = 15_000_000;
+
 /** Best-effort client-side normalise. On any failure returns the input unchanged —
  * a normalise problem must never block an upload. An iPhone photo (HEIC) always comes out a JPEG:
  * re-drawn here when the browser can open it (Safari), else converted on our server first. */
@@ -301,10 +346,12 @@ export function normalizeUpload(dataUrl: string, name: string): Promise<{ dataUr
       if (!heic) return done(dataUrl, name);
       void heicToJpeg(dataUrl, name).then((jpeg) => (jpeg ? normalizeUpload(jpeg, `${base}.jpg`).then(resolve) : done(dataUrl, name)));
     };
-    img.onload = () => {
+    img.onload = async () => {
       try {
         const longest = Math.max(img.width, img.height);
         if (!heic && longest <= MAX_UPLOAD_EDGE && approxBytes <= REENCODE_BYTES) return done(dataUrl, name); // small original — leave it
+        // a browser that would change the colours doesn't redraw it: up it goes as it is, if it fits
+        if (approxBytes <= SEND_AS_IS_BYTES && !(await browserKeepsColour())) return done(dataUrl, name);
         const scale = Math.min(1, MAX_UPLOAD_EDGE / longest);
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
