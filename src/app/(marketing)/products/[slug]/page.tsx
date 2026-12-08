@@ -133,7 +133,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
               <li className="flex items-start gap-2">
                 <Icon icon={IconCircleCheck} size={17} className="mt-px shrink-0 text-green-save" />
                 <span>
-                  made to order in the UK in {h0}–{h1} working days, then {t0}–{t1} days in the post
+                  made to order in the UK in {h0 === h1 ? h0 : `${h0}–${h1}`} working days, then {t0}–{t1} working days in the post
                 </span>
               </li>
               <li className="flex items-start gap-2">

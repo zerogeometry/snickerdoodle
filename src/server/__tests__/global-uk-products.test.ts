@@ -7,7 +7,7 @@ import { definedPriceList, definedPrintSpecs, definedProducts } from '@/server/c
 import { EXPECTED_POPULARITY } from '@/server/popularity';
 import { resolveShippingMethod } from '@/fulfillment/submit';
 import { CHRISTMAS_LAST_ORDER, deliveryPromise, routeOf, routeOfLineKey, seasonalExpected } from '@/lib/season';
-import { DELIVERY_DAYS, deliveryLine, shipsTracked } from '@/lib/delivery';
+import { LEAD_DAYS, deliveryLine, shipsTracked } from '@/lib/delivery';
 import { FAQ_PRODUCT_NAMES } from '@/lib/faq';
 import { SHOP_PRODUCTS } from '@/lib/shop-products';
 import { COMPLEMENTS } from '@/lib/complements';
@@ -96,7 +96,7 @@ describe('post and Christmas', () => {
     expect(deliveryLine('watchStrap')).toBe('free tracked delivery');
     expect(resolveShippingMethod(['watchStrap'])).toBe('Standard');
     expect(resolveShippingMethod(['watchStrap', 'phoneCase'])).toBe('Express'); // with a case, the case's rule
-    expect(DELIVERY_DAYS.uk6std).toBeDefined();
+    expect(LEAD_DAYS.watchStrap).toBeDefined();
   });
 
   it('a phone case with a calendar: the calendar goes Standard (no Express for it), the case travels tracked on its own when it must (26 Nov 2026)', () => {

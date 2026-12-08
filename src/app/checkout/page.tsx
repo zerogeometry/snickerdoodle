@@ -23,6 +23,8 @@ import type { ClientQuote } from '@/app/actions/quote';
 import { ChristmasPromise } from '@/ui/components/ChristmasPromise';
 import { SavedBasketEmptyHint, SavedBasketNote } from '@/ui/components/SavedBasketNote';
 import { GIFT_NOTE_MAX } from '@/lib/gift-note';
+import { arrivalWindow, arrivesSeparately, formatWindow } from '@/lib/delivery';
+import { useNow } from '@/ui/useNow';
 
 
 export default function CheckoutPage() {
@@ -32,6 +34,8 @@ export default function CheckoutPage() {
   const setQty = useBasket((s) => s.setQty);
   const clear = useBasket((s) => s.clear);
   const router = useRouter();
+  // today, in the browser (null on first paint) — for each line's arrival dates
+  const now = useNow();
 
   const [gift, setGift] = useState(false);
   // the gift's little note — sent with the order (screened server-side) and on the receipt
@@ -348,6 +352,12 @@ export default function CheckoutPage() {
         <dd>{gbp(total)}</dd>
       </div>
     </dl>
+    {/* the pieces come from different workshops: say so, quietly, when their dates differ */}
+    {now && !empty && arrivesSeparately(items.map((i) => i.sku ?? i.product), now) ? (
+      <p className="mt-2 text-[11px] leading-snug text-ink-faint">
+        your pieces are made in different workshops, so they may arrive on different days. the dates are beside each one.
+      </p>
+    ) : null}
     {/* Christmas (D24): will it ALL arrive in time? Honest per-line answer, in season only. */}
     {!empty ? (
       <div className="mt-2">
@@ -442,6 +452,15 @@ export default function CheckoutPage() {
                     <div className="min-w-0 [grid-area:title]">
                       <div className="break-words text-sm font-bold text-cocoa">{item.name}</div>
                       {item.sub ? <div className="break-words text-[11px] text-ink-faint">{item.sub}</div> : null}
+                      {/* when it should arrive, and how it travels (founder, 8 Dec 2026) — there if you look, never loud */}
+                      {now ? (() => {
+                        const w = arrivalWindow(item.sku ?? item.product, now);
+                        return (
+                          <div className="break-words text-[11px] text-ink-faint">
+                            {w.method === 'Express' ? 'express' : 'standard'} delivery · <span className="whitespace-nowrap">arrives {formatWindow(w.from, w.to)}</span>
+                          </div>
+                        );
+                      })() : null}
                     </div>
                     {/* (c) buy more & save + the quantity (the bundle is always ONE — no quantity; a card pack: how many packs) */}
                     <div className="min-w-0 [grid-area:qty]">
