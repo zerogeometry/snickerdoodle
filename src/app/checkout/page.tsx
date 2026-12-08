@@ -20,10 +20,11 @@ import { quoteBasket } from '@/app/actions/quote';
 import { placeOrderAction } from '@/app/actions/order';
 import { adoptPendingPlacement } from '@/app/actions/adopt';
 import type { ClientQuote } from '@/app/actions/quote';
+import { DeliveryEstimate } from '@/ui/components/DeliveryEstimate';
 import { ChristmasPromise } from '@/ui/components/ChristmasPromise';
 import { SavedBasketEmptyHint, SavedBasketNote } from '@/ui/components/SavedBasketNote';
 import { GIFT_NOTE_MAX } from '@/lib/gift-note';
-import { arrivalWindow, arrivesSeparately, formatWindow } from '@/lib/delivery';
+import { arrivesSeparately } from '@/lib/delivery';
 import { useNow } from '@/ui/useNow';
 
 
@@ -318,8 +319,9 @@ export default function CheckoutPage() {
       ) : null}
       {parcelSavingPence > 0 ? (
         <div className="flex justify-between text-green-save">
-          {/* D24: the postage we save by packing them together, handed back (src/pricing/parcels.ts) */}
-          <dt>Same-parcel saving</dt>
+          {/* D24: the postage we save by packing them together, handed back (src/pricing/parcels.ts) — the shopper
+              is told only that adding more saves, never why (founder, 8 Dec 2026) */}
+          <dt>Add more &amp; save</dt>
           <dd>−{gbp(parcelSavingPence)}</dd>
         </div>
       ) : null}
@@ -453,14 +455,7 @@ export default function CheckoutPage() {
                       <div className="break-words text-sm font-bold text-cocoa">{item.name}</div>
                       {item.sub ? <div className="break-words text-[11px] text-ink-faint">{item.sub}</div> : null}
                       {/* when it should arrive, and how it travels (founder, 8 Dec 2026) — there if you look, never loud */}
-                      {now ? (() => {
-                        const w = arrivalWindow(item.sku ?? item.product, now);
-                        return (
-                          <div className="break-words text-[11px] text-ink-faint">
-                            {w.method === 'Express' ? 'express' : 'standard'} delivery · <span className="whitespace-nowrap">arrives {formatWindow(w.from, w.to)}</span>
-                          </div>
-                        );
-                      })() : null}
+                      <DeliveryEstimate lineKey={item.sku ?? item.product} className="text-[11px]" />
                     </div>
                     {/* (c) buy more & save + the quantity (the bundle is always ONE — no quantity; a card pack: how many packs) */}
                     <div className="min-w-0 [grid-area:qty]">

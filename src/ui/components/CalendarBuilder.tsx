@@ -11,6 +11,7 @@ import { Modal } from '@/ui/primitives/Modal';
 import { FlowHeader } from './FlowHeader';
 import { CalendarFlipPreview } from './CalendarFlipPreview';
 import { ChristmasPromise } from './ChristmasPromise';
+import { DeliveryEstimate } from './DeliveryEstimate';
 import { ProductDetails } from './ProductDetails';
 import { PickerBody, type Drawing, type PickerState } from './CardPackBuilder';
 import { forgetResumeVisit, isResumeVisit, usePickerEdits } from './usePickerEdits';
@@ -445,6 +446,7 @@ export function CalendarBuilder() {
             <span className="text-xs font-semibold text-green-save">{deliveryLine(variant.sku)}</span>
             <ChristmasPromise productKey={product.key} attrs={variant.attributes} />
           </div>
+          <DeliveryEstimate lineKey={variant.sku} className="mt-1.5 text-xs" />
 
           {/* Size */}
           <div className="mt-5">

@@ -205,7 +205,7 @@ export const FAQ: FaqSection[] = [
       {
         id: 'christmas-same-parcel',
         q: 'Do I save anything if I order a few things together?',
-        a: 'Yes — Snickerdoodle takes £3 off each extra item that’s made and packed in the same parcel, because posting them together costs us less (a ceramic ornament and a tea towel, two mugs, or two rolls of wrapping paper). Many products also say “buy more & save”: more of the same thing costs up to 15% less each. Both happen automatically at checkout. We don’t run Black Friday discounts.',
+        a: 'Yes — Snickerdoodle takes £3 off things that go nicely together when you add them to your order, and the basket shows a little “save £3” on each one. Many products also say “buy more & save”: more of the same thing costs up to 15% less each. Both happen automatically at checkout. We don’t run Black Friday discounts.',
       },
     ],
   },
