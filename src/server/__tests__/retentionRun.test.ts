@@ -76,3 +76,18 @@ describe('retention run', () => {
     expect(assets).toHaveBeenCalledTimes(MAX_ASSET_BATCHES);
   });
 });
+
+describe('purgeFailureReason — the log names the real reason, not just "Failed query"', () => {
+  it('a wrapped database error logs its cause: code + Postgres message (tables and constraints, no values)', async () => {
+    const { purgeFailureReason } = await import('@/server/retention');
+    const cause = Object.assign(new Error('update or delete on table "storage_objects" violates foreign key constraint "x_fk" on table "order_item_artwork"'), { code: '23503' });
+    const wrapped = Object.assign(new Error('Failed query: delete from "assets" where "assets"."id" = $1\nparams: 1234'), { cause });
+    expect(purgeFailureReason(wrapped)).toBe('23503 update or delete on table "storage_objects" violates foreign key constraint "x_fk" on table "order_item_artwork"');
+  });
+
+  it('any other error: its first line only (never the query params)', async () => {
+    const { purgeFailureReason } = await import('@/server/retention');
+    expect(purgeFailureReason(new Error('bucket said no\nparams: 1234'))).toBe('bucket said no');
+    expect(purgeFailureReason('plain')).toBe('plain');
+  });
+});

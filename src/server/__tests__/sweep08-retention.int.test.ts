@@ -121,6 +121,54 @@ describe.skipIf(!DB || !S3)('sweep 08 — retention purge, DB + bucket', () => {
     expect(await keysUnder(id)).toEqual([]);
   });
 
+  // 16 Dec 2026 (live alert): a MADE order remembers which of the drawing's files it printed from
+  // (order_item_artwork.source_object_id / print_object_id). Those links had no delete rule, so once
+  // the order shipped and the 30 days ran out the purge deleted the files, then the database refused
+  // to drop the upload's rows — every hour, for every ordered drawing. The order now just forgets them.
+  async function linkOrderToFiles(assetId: string) {
+    const { bucket } = getS3();
+    const printKey = derivativeKey(assetId, 'print-test');
+    await putObject(printKey, await png(), 'image/png');
+    const [print] = await db.insert(storageObjects).values({ assetId, objectClass: 'DERIVATIVE', bucket, key: printKey, contentType: 'image/png', byteSize: 1, sha256: 'x', exifStripped: true, writeOnce: true }).returning();
+    const [cutout] = await db.select().from(storageObjects).where(eq(storageObjects.key, derivativeKey(assetId, 'cutout')));
+    await db.update(orderItemArtwork).set({ sourceObjectId: cutout!.id, printObjectId: print!.id }).where(eq(orderItemArtwork.assetId, assetId));
+  }
+
+  it('a SHIPPED order printed from the drawing never blocks its purge: files, rows gone; the order stays, unlinked', async () => {
+    const id = await upload(false);
+    const orderId = await orderFor(id, 'SHIPPED', new Date(Date.now() - 40 * DAY));
+    await linkOrderToFiles(id);
+    await db.update(assets).set({ purgeAfter: new Date(Date.now() - 1000) }).where(eq(assets.id, id));
+
+    const run = await purgeExpiredAssets(db);
+    expect(run.purgedAssetIds).toContain(id);
+    expect(run.failed).toBe(0);
+    expect(await keysUnder(id)).toEqual([]);
+    expect(await db.select().from(assets).where(eq(assets.id, id))).toHaveLength(0);
+    expect(await db.select().from(storageObjects).where(eq(storageObjects.assetId, id))).toHaveLength(0);
+    // the order and its line are kept (accounts, refunds) — they just no longer point at anything
+    const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
+    expect(order!.status).toBe('SHIPPED');
+    const lines = await db
+      .select({ assetId: orderItemArtwork.assetId, source: orderItemArtwork.sourceObjectId, print: orderItemArtwork.printObjectId })
+      .from(orderItemArtwork)
+      .innerJoin(orderItems, eq(orderItems.id, orderItemArtwork.orderItemId))
+      .where(eq(orderItems.orderId, orderId));
+    expect(lines).toEqual([{ assetId: null, source: null, print: null }]);
+  });
+
+  it("a parent's delete of a keepsake from a SHIPPED order goes all the way too (bytes + rows)", async () => {
+    const id = await upload(true); // kept — so only the parent's delete can remove it
+    await orderFor(id, 'SHIPPED', new Date(Date.now() - 5 * DAY));
+    await linkOrderToFiles(id);
+    const { deleteAsset } = await import('@/server/assets');
+    const sam = await resolveViewerContext(db, ids.samId, ids.hartleyId);
+    await deleteAsset(db, id, sam);
+    expect(await keysUnder(id)).toEqual([]);
+    expect(await db.select().from(assets).where(eq(assets.id, id))).toHaveLength(0);
+    expect(await db.select().from(storageObjects).where(eq(storageObjects.assetId, id))).toHaveLength(0);
+  });
+
   // 08-B2: an order that never got paid (checkout abandoned at Stripe) used to stay PENDING for ever,
   // and purgeExpiredAssets treated PENDING as "in flight" — so the unkept upload on it was never purged.
   it('08-B2: an unkept upload on a checkout abandoned 60 days ago is still purged', async () => {

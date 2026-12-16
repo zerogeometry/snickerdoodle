@@ -874,8 +874,10 @@ export const orderItemArtwork = pgTable(
     // GREETINGS-CARD outer image span, frozen at order time: 'full' = the design across the whole
     // outside (rear+front), else the front panel only. Null / non-card variant = front (renderer default).
     cardSpan: text('card_span'),
-    sourceObjectId: uuid('source_object_id').references(() => storageObjects.id),
-    printObjectId: uuid('print_object_id').references(() => storageObjects.id),
+    // set null (16 Dec 2026): when the drawing is deleted (retention or a parent's delete) its files go and
+    // the made order just forgets which ones it used — it must never keep a child's upload from being deleted.
+    sourceObjectId: uuid('source_object_id').references(() => storageObjects.id, { onDelete: 'set null' }),
+    printObjectId: uuid('print_object_id').references(() => storageObjects.id, { onDelete: 'set null' }),
     renderedDpi: integer('rendered_dpi'),
     upscaled: boolean('upscaled').notNull().default(false),
     status: fulfillmentState('status').notNull().default('PENDING'),
