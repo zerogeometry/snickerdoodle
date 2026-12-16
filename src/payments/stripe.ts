@@ -85,7 +85,7 @@ export async function createCheckoutSession(args: {
         : args.multiBuySavingPence > 0
           ? 'Multi-buy saving'
           : args.parcelSavingPence > 0 && args.familySetSavingPence === 0
-            ? 'Same-parcel saving'
+            ? 'Add more & save'
             : 'Family saving';
     const coupon = await stripe.coupons.create({ amount_off: savingPence, currency: 'gbp', duration: 'once', name });
     discounts.push({ coupon: coupon.id });

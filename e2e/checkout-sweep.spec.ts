@@ -171,7 +171,7 @@ test.describe('checkout sweep 05', () => {
     await two.click();
     const aside = page.locator('aside');
     await expect(aside.getByText('Buy more & save')).toBeVisible({ timeout: 30_000 });
-    await expect(aside.getByText('Same-parcel saving')).toBeVisible();
+    await expect(aside.getByText('Add more & save')).toBeVisible();
     // ask the server for the same quote the page just asked for (same action, same body) — the figures to match
     const asked = actions.filter((a) => a.body.includes('"qty":2') && !a.body.includes('artwork')).at(-1);
     expect(asked, 'the page re-quoted for 2').toBeTruthy();

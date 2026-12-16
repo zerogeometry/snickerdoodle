@@ -11,6 +11,7 @@ import { forgetResumeVisit, isResumeVisit, usePickerEdits } from './usePickerEdi
 import { FlowHeader } from './FlowHeader';
 import { BaseColourPicker } from './BaseColourPicker';
 import { ChristmasPromise } from './ChristmasPromise';
+import { DeliveryEstimate } from './DeliveryEstimate';
 import { ProductDetails } from './ProductDetails';
 import { MockupPreview } from './MockupPreview';
 import { TileSkeletonGrid } from './TileSkeleton';
@@ -434,6 +435,7 @@ export function CardPackBuilder() {
             <span className="text-xs font-semibold text-green-save">{deliveryLine(variant.sku)}</span>
             <ChristmasPromise productKey={pack.key} attrs={variant.attributes} />
           </div>
+          <DeliveryEstimate lineKey={variant.sku} className="mt-1.5 text-xs" />
 
           {/* Size — the same dropdown as the single card's page (single → that page; a pack size → this one). Editing a
               basket pack line keeps to pack sizes (a line can't change product). */}

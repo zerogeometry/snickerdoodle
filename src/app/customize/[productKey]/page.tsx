@@ -14,6 +14,7 @@ import { type ProductKey } from '@/ui/components/ProductArt';
 import { MockupPreview } from '@/ui/components/MockupPreview';
 import { deliveryLine } from '@/lib/delivery';
 import { ChristmasPromise } from '@/ui/components/ChristmasPromise';
+import { DeliveryEstimate } from '@/ui/components/DeliveryEstimate';
 import { MultiBuyQty } from '@/ui/components/MultiBuy';
 import { ProductDetails } from '@/ui/components/ProductDetails';
 import { FlowHeader } from '@/ui/components/FlowHeader';
@@ -922,6 +923,8 @@ function CustomizeProduct() {
             <span className="text-xs font-semibold text-green-save">{deliveryLine(variant?.sku ?? product.key)}</span>
             <ChristmasPromise productKey={product.key} attrs={{ size, colour }} />
           </div>
+          {/* when it should arrive, and how it travels — the same quiet line as checkout (founder, 8 Dec 2026) */}
+          <DeliveryEstimate lineKey={variant?.sku ?? product.key} className="mt-1.5 text-xs" />
           {/* ONE card page (founder, 3 Dec 2026): single, or a pack of 5 / 10 — a pack is the pack builder, the
               drawing comes along. Not while editing a basket line (a line can't change product). */}
           {product.key === 'card' ? <CardSizeSelect products={products} value="single" only={edit ? 'single' : undefined} onChange={(v) => router.push(cardSizeHref(v))} /> : null}

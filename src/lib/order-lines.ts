@@ -135,7 +135,7 @@ export function receiptSavings(o: OrderSavings): { label: string; pence: number 
   return [
     { label: 'family saving (5%)', pence: o.joinSavingPence },
     { label: 'family set saving', pence: o.familySetSavingPence },
-    { label: 'same-parcel saving', pence: o.parcelSavingPence },
+    { label: 'add more & save', pence: o.parcelSavingPence },
     { label: 'buy more & save', pence: o.multiBuySavingPence },
     { label: 'your code', pence: o.promoSavingPence },
     { label: 'your credit', pence: o.creditAppliedPence },

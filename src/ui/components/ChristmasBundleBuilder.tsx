@@ -9,6 +9,7 @@ import { Icon } from '@/ui/primitives/Icon';
 import { Modal } from '@/ui/primitives/Modal';
 import { FlowHeader } from './FlowHeader';
 import { ChristmasPromise } from './ChristmasPromise';
+import { DeliveryEstimate } from './DeliveryEstimate';
 import { PickerBody, type Drawing, type PickerState } from './CardPackBuilder';
 import { forgetResumeVisit, isResumeVisit, usePickerEdits } from './usePickerEdits';
 import { loadCatalogueAction } from '@/app/actions/catalogue';
@@ -327,6 +328,7 @@ export function ChristmasBundleBuilder() {
             <span className="text-xs font-semibold text-green-save">free tracked delivery · one parcel</span>
             <ChristmasPromise productKey={BUNDLE_KEY} />
           </div>
+          <DeliveryEstimate lineKey={bundleSkuFor(d.size)} className="mt-1.5 text-xs" />
 
           {/* 1 · how many */}
           <Step n={1} title="how many?" note="a placemat, a coaster and an ornament for each of you">

@@ -15,8 +15,8 @@ import { withArticle } from '@/lib/articles';
  * CHECKOUT ADD-ONS (founder, 29 Oct): beneath the basket, up to three things that go with it, each
  * MADE WITH THE SHOPPER'S OWN DRAWING (the basket's — basketDrawing) through the usual authz-gated
  * mockup route, with a calm skeleton while it renders (never a stock photo). The saving is the
- * SERVER's (quoteBasket → src/server/addOns.ts): "£3 off — it comes in the same parcel", or nothing
- * claimed at all. "+" adds that product with that drawing at its default placement, and the basket
+ * SERVER's (quoteBasket → src/server/addOns.ts): a "SAVE £3" bubble on the picture's top-right corner, or
+ * nothing claimed at all. Never a reason why it's cheaper (founder, 8 Dec 2026: just that adding more saves). "+" adds that product with that drawing at its default placement, and the basket
  * re-quotes. Small and warm: no countdowns, nothing pre-ticked.
  *
  * The "+" is ALWAYS shown (founder, 29 Oct — so it's clear these are on offer). A real, labelled, 44 px button.
@@ -52,6 +52,11 @@ export function CheckoutAddOns({ addOns, items, gift }: { addOns: readonly AddOn
           const line = addOnLine(a, art, aspect);
           return (
             <li key={a.productKey} className="group relative flex flex-col rounded-2xl border border-line bg-paper p-2">
+              {a.savingPence > 0 ? (
+                <span className="sticker absolute -right-1.5 -top-2 z-10 rotate-[6deg] rounded-full bg-cta px-2 py-0.5 text-[11px] font-extrabold uppercase leading-4 tracking-wide text-white">
+                  save {gbp(a.savingPence)}
+                </span>
+              ) : null}
               <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-oat">
                 <MockupPreview
                   productKey={a.productKey as ProductKey}
@@ -78,7 +83,6 @@ export function CheckoutAddOns({ addOns, items, gift }: { addOns: readonly AddOn
               </div>
               <p className="mt-1.5 text-[12px] font-extrabold lowercase leading-tight text-cocoa">{a.label}</p>
               {!gift ? <p className="text-[11px] font-bold text-ink-soft">{gbp(a.pricePence)}</p> : null}
-              {a.savingPence > 0 ? <p className="text-[11px] font-bold leading-tight text-green-save">{gbp(a.savingPence)} off — it comes in the same parcel</p> : null}
             </li>
           );
         })}
