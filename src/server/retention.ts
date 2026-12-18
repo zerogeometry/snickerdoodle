@@ -48,6 +48,20 @@ export interface PurgeSummary {
 }
 
 /**
+ * Why a purge failed, in one line the box's logs can act on. A database error comes wrapped
+ * ("Failed query: delete from …") with the real reason — e.g. which link blocked the delete — in its
+ * `cause`; that reason is what we log (Postgres' message names tables and constraints, never values).
+ */
+export function purgeFailureReason(e: unknown): string {
+  const err = e as (Error & { cause?: { message?: unknown; code?: unknown } }) | null | undefined;
+  const cause = err?.cause;
+  if (cause && typeof cause.message === 'string' && cause.message) {
+    return `${typeof cause.code === 'string' ? `${cause.code} ` : ''}${cause.message}`;
+  }
+  return (err?.message ?? String(e)).split('\n')[0]!;
+}
+
+/**
  * The retention purge (a launch gate). Finds un-kept assets whose retention
  * window has passed and removes them for real: the stored bytes leave the
  * provider FIRST (confirmed, with retry), THEN the DB rows go (the asset delete
@@ -123,7 +137,7 @@ export async function purgeExpiredAssets(
       purgedAssetIds.push(asset.id);
     } catch (e) {
       failed++; // leave it for the next run rather than half-deleting — but say which, and why
-      console.error('[retention] could not purge asset', asset.id, (e as Error)?.message ?? String(e));
+      console.error('[retention] could not purge asset', asset.id, purgeFailureReason(e));
     }
   }
 
