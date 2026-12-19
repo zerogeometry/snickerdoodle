@@ -145,7 +145,7 @@ function jigsawVariants(): VariantDef[] {
 export const PRODIGI_NATIVE_ORIENTATION: Record<string, 'portrait' | 'landscape'> = {
   framedPrint: 'portrait',
   jigsaw: 'landscape',
-  blanket: 'landscape', // Prodigi's fleece-blanket print file is fixed LANDSCAPE (5905×3838 / 8740×5787px)
+  blanket: 'landscape', // Prodigi's fleece-blanket print file is fixed LANDSCAPE (5910×3840 / 8625×5700px)
   multiPhotoFrame: 'portrait', // the 16×24″ / 24×36″ files are portrait (their templates + our frames hang landscape)
 };
 
@@ -240,13 +240,13 @@ function babyVariants(): VariantDef[] {
 }
 
 // Fleece blanket: WHITE only for now (founder call — no pink/blue). Orientation is OURS like the
-// frame/jigsaw: Prodigi's blanket print file is fixed LANDSCAPE (printAreaSizes 5905×3838 /
-// 8740×5787px @150dpi — their PSDs agree, 27 Oct); a portrait variant works on a swapped canvas and
-// the fulfilment render rotates the finished file 90° back. Portrait still leads (+ default — its
-// sku is the product key, kept for baskets and orders). Each size+colour is its own Prodigi SKU.
+// frame/jigsaw: Prodigi's blanket print file is fixed LANDSCAPE (printAreaSizes 5910×3840 /
+// 8625×5700px @150dpi; Prodigi changed them from 5905×3838 / 8740×5787 — the weekly check, Dec 2026);
+// a portrait variant works on a swapped canvas and the fulfilment render rotates the finished file
+// 90° back. Portrait still leads (+ default — its sku is the product key, kept for baskets and orders). Each size+colour is its own Prodigi SKU.
 const BLANKET_SIZES = [
-  { size: 'medium', px: { w: 5905, h: 3838 }, pricePence: 6000, sku: 'H-BLA-PBMWHITE' },
-  { size: 'large', px: { w: 8740, h: 5787 }, pricePence: 7500, sku: 'H-BLA-PBLWHITE' },
+  { size: 'medium', px: { w: 5910, h: 3840 }, pricePence: 6000, sku: 'H-BLA-PBMWHITE' },
+  { size: 'large', px: { w: 8625, h: 5700 }, pricePence: 7500, sku: 'H-BLA-PBLWHITE' },
 ] as const;
 function blanketVariants(): VariantDef[] {
   return BLANKET_SIZES.flatMap((s) =>

@@ -79,7 +79,7 @@ describe('the finished size vs the file — trim/seam (bleed) that never shows',
     ['playingCards', 3, { w: 820, h: 1122 }],
     ['cushion-12square', 6, { w: 1875, h: 1875 }],
     ['cushion', 6, { w: 2008, h: 1725 }], // the heart (the default cushion)
-    ['blanket-medium-landscape', 10, { w: 5905, h: 3838 }],
+    ['blanket-medium-landscape', 10, { w: 5910, h: 3840 }],
   ] as const)('%s: %d mm edge, and the canvas is still Prodigi’s exact file', (sku, bleed, file) => {
     const s = definedPrintSpecs().find((x) => x.sku === sku)!;
     expect(s, sku).toBeTruthy();

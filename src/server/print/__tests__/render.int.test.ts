@@ -243,7 +243,7 @@ describe.skipIf(!DB || !S3)('print-file render — integration', () => {
 
   it('BLANKET portrait variant rotates the print file 90° back to Prodigi’s fixed LANDSCAPE', async () => {
     // Orientation is ours (like the frame/jigsaw): Prodigi's blanket print file is fixed LANDSCAPE
-    // (5905×3838px for the medium). A portrait variant designs on a SWAPPED canvas, then the
+    // (5910×3840px for the medium). A portrait variant designs on a SWAPPED canvas, then the
     // fulfilment render rotates the finished file 90° back — so BOTH ship Prodigi's landscape file.
     const sam = await resolveViewerContext(db, ids.samId, ids.hartleyId);
     const [portrait] = await db.select().from(productVariants).where(eq(productVariants.sku, 'blanket'));
@@ -253,9 +253,9 @@ describe.skipIf(!DB || !S3)('print-file render — integration', () => {
     keys.push(p.key);
     const l = await renderPrintFile(db, sam, { assetId, variantId: landscape!.id, transform: { scale: 1, offsetX: 0, offsetY: 0, rotationDeg: 0 } });
     keys.push(l.key);
-    expect(l).toMatchObject({ widthPx: 5905, heightPx: 3838 }); // native landscape file
-    expect(p).toMatchObject({ widthPx: 5905, heightPx: 3838 }); // portrait variant rotated 90° back → the same file
-  }, 30_000); // two full blanket files (5905×3838) — past the 5 s default on a CI runner
+    expect(l).toMatchObject({ widthPx: 5910, heightPx: 3840 }); // native landscape file
+    expect(p).toMatchObject({ widthPx: 5910, heightPx: 3840 }); // portrait variant rotated 90° back → the same file
+  }, 30_000); // two full blanket files (5910×3840) — past the 5 s default on a CI runner
 
   it('a PHONE CASE renders at Prodigi’s exact print-file pixels for that phone + grade (no trim, no rounding)', async () => {
     const sam = await resolveViewerContext(db, ids.samId, ids.hartleyId);

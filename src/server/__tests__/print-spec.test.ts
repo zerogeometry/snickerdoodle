@@ -70,9 +70,9 @@ describe('print files match Prodigi’s print areas', () => {
     };
     expect(fileOf('cushion', (a) => a.size === '11″ heart')).toEqual({ w: 2008, h: 1725 });
     // the blanket is LANDSCAPE at Prodigi; a portrait blanket's file turns back to it
-    expect(fileOf('blanket', (a) => a.size === 'medium' && a.orientation === 'portrait')).toEqual({ w: 5905, h: 3838 });
-    expect(fileOf('blanket', (a) => a.size === 'medium' && a.orientation === 'landscape')).toEqual({ w: 5905, h: 3838 });
-    expect(fileOf('blanket', (a) => a.size === 'large' && a.orientation === 'portrait')).toEqual({ w: 8740, h: 5787 });
+    expect(fileOf('blanket', (a) => a.size === 'medium' && a.orientation === 'portrait')).toEqual({ w: 5910, h: 3840 });
+    expect(fileOf('blanket', (a) => a.size === 'medium' && a.orientation === 'landscape')).toEqual({ w: 5910, h: 3840 });
+    expect(fileOf('blanket', (a) => a.size === 'large' && a.orientation === 'portrait')).toEqual({ w: 8625, h: 5700 });
     expect(fileOf('ceramicOrnament', () => true)).toEqual({ w: 885, h: 885 });
     expect(fileOf('framedPrint', (a) => a.size === '18×24″' && a.orientation === 'landscape')).toEqual({ w: 5400, h: 7200 });
     expect(fileOf('framedPrint', (a) => a.size === '24×32″' && a.orientation === 'portrait')).toEqual({ w: 7200, h: 9600 });
