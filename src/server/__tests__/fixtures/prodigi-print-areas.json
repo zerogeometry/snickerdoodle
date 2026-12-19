@@ -1240,13 +1240,13 @@
   "H-BLA-PBLWHITE": {
    "printAreas": ["default"],
    "variants": [
-    {"attributes":{"size":"l"},"printAreaSizes":{"default":{"w":8740,"h":5787}}}
+    {"attributes":{"size":"l"},"printAreaSizes":{"default":{"w":8625,"h":5700}}}
    ]
   },
   "H-BLA-PBMWHITE": {
    "printAreas": ["default"],
    "variants": [
-    {"attributes":{"size":"m"},"printAreaSizes":{"default":{"w":5905,"h":3838}}}
+    {"attributes":{"size":"m"},"printAreaSizes":{"default":{"w":5910,"h":3840}}}
    ]
   },
   "H-COAST-1PK": {

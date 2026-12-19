@@ -20,6 +20,8 @@ export interface GarmentColour {
   hex: string;
 }
 
+// Royal blue and bright orange came off 19 Dec 2026: Prodigi no longer makes them for UK delivery
+// (the weekly spec check). Removing a colour here takes its variants off sale on the next deploy.
 export const KIDS_TEE_COLOURS: GarmentColour[] = [
   { name: 'white', attr: 'white', hex: '#ffffff' },
   { name: 'heather grey', attr: 'heather grey', hex: '#a9aaad' },
@@ -27,9 +29,7 @@ export const KIDS_TEE_COLOURS: GarmentColour[] = [
   { name: 'black', attr: 'black', hex: '#232325' },
   { name: 'anthracite', attr: 'anthracite', hex: '#46484b' },
   { name: 'caribbean blue', attr: 'caribbean blue', hex: '#2fa3b9' },
-  { name: 'royal blue', attr: 'royal blue', hex: '#2f5bb0' },
   { name: 'cotton pink', attr: 'cotton pink', hex: '#f2c5cd' },
-  { name: 'bright orange', attr: 'bright orange', hex: '#ef652e' },
   { name: 'ochre', attr: 'ochre', hex: '#cc9a37' },
   { name: 'burgundy', attr: 'burgundy', hex: '#6e2232' },
 ];
