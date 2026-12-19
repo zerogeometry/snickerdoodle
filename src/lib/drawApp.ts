@@ -12,7 +12,7 @@ export type DrawStore = 'appStore' | 'googlePlay';
  * Until then the buttons say "coming soon" and link nowhere.
  */
 export const DRAW_STORE_LINKS: Record<DrawStore, string | null> = {
-  appStore: null,
+  appStore: 'https://apps.apple.com/gb/app/snickerdoodle-draw/id6832036954', // live since 7 Dec 2026 (Apple ID 6832036954; founder, 19 Dec)
   googlePlay: 'https://play.google.com/store/apps/details?id=com.launchmode.snickerdoodle.draw', // live (founder, 26 Nov 2026)
 };
 
