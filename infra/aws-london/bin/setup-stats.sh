@@ -77,7 +77,8 @@ if [ ! -s "$ADMIN_PW_FILE" ]; then
   log "setting Umami's sign-in password (kept in $ADMIN_PW_FILE)"
   pw="$(openssl rand -base64 30 | tr -dc 'A-Za-z0-9' | head -c 28)"
   [ "${#pw}" -ge 24 ] || die "could not make a password"
-  hash="$(printf '%s' "$pw" | dc exec -T umami node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(require('bcryptjs').hashSync(s,10)))")"
+  # bcrypt ($2b$10$), which Umami checks sign-ins against — the box's own Python, the password on stdin
+  hash="$(printf '%s' "$pw" | python3 -W ignore -c 'import crypt,sys; print(crypt.crypt(sys.stdin.read(), crypt.mksalt(crypt.METHOD_BLOWFISH, rounds=1024)))')"
   [[ "$hash" == \$2* ]] || die "could not hash the password"
   n="$(psql_umami <<SQL
 UPDATE "user" SET password = '$hash', updated_at = now() WHERE username = 'admin' AND deleted_at IS NULL RETURNING 1;
