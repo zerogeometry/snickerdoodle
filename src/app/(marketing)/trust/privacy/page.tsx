@@ -240,8 +240,10 @@ export default function PrivacyNoticePage() {
         <p>
           We use a small number of cookies to keep the site secure and working, and (only with your agreement) to
           understand how it&apos;s used. That counting runs on our own server in London (no other company sees it),
-          skips private links and account numbers, and never sees your drawings or anyone&apos;s name. You can manage
-          non-essential cookies any time via our{' '}
+          skips private links and account numbers, and never sees your drawings or anyone&apos;s name. Whatever you
+          choose, a visit arriving from another site adds one to that day&apos;s total for its source (like
+          &ldquo;instagram&rdquo;) — nothing about you. After an order you can tell us how you found us; that one
+          optional answer is kept with the order. You can manage non-essential cookies any time via our{' '}
           <Link href="/trust/cookies">cookie settings</Link>.
         </p>
 

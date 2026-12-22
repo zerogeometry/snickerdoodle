@@ -25,6 +25,7 @@ import { DrawAppBubble } from '@/ui/components/DrawAppBubble';
 import { Toaster } from '@/ui/components/Toaster';
 import { CookieBanner } from '@/ui/components/CookieBanner';
 import { QrScanBeacon } from '@/ui/components/QrScanBeacon';
+import { LandingBeacon } from '@/ui/components/LandingBeacon';
 import { KeepAskHost } from '@/ui/components/KeepAskHost';
 import { TestSiteBanner } from '@/ui/components/TestSiteBanner';
 import { UploadSession } from '@/ui/components/UploadSession';
@@ -92,6 +93,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {analyticsOn() ? <Analytics /> : null}
         {children}
         <Toaster />
+        {/* where visits come from, as daily totals — every visitor, nothing about them kept (src/lib/landing.ts) */}
+        {analyticsOn() ? <LandingBeacon /> : null}
         <QrScanBeacon />
         <KeepAskHost />
         <MotionTaps />

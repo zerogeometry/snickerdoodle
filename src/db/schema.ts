@@ -514,6 +514,9 @@ export const orders = pgTable(
     promoCodeId: uuid('promo_code_id').references((): AnyPgColumn => promoCodes.id, { onDelete: 'set null' }),
     promoSavingPence: integer('promo_saving_pence').notNull().default(0),
     partnerCommissionPence: integer('partner_commission_pence').notNull().default(0),
+    /** The buyer's own answer to "how did you hear about us?" on the thank-you page (src/lib/heardFrom.ts) — one of
+     * HEARD_FROM's keys, set once, optional. Nothing else about how they found us is kept on an order. */
+    heardFrom: text('heard_from'),
     /** Who paid (signed-in account's email, else the email Stripe collected) — referral checks. */
     buyerEmail: text('buyer_email'),
     /** Account credit (referral rewards) spent on this order; debited in the ledger once PAID. */
@@ -1375,6 +1378,20 @@ export const opsAlerts = pgTable('ops_alerts', {
   /** A person dealt with it ("done" on the Today screen): it stays off the list until the problem changes. */
   handledAt: timestamp('handled_at', { withTimezone: true }),
 });
+
+/** Visits arriving from outside the site, per London day and source (src/lib/landing.ts): a plain daily total —
+ * no cookie, no IP, no page, nothing about the person. For every visitor, whatever their cookie choice. */
+export const landingVisits = pgTable(
+  'landing_visits',
+  {
+    day: date('day').notNull(),
+    source: text('source').notNull(),
+    medium: text('medium').notNull().default(''),
+    campaign: text('campaign').notNull().default(''),
+    visits: integer('visits').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.source, t.medium, t.campaign] })],
+);
 
 /** How many times a printed QR code was scanned, per London day (3 Dec 2026: the code on the back of a card →
  * snickerdoodle.co.uk/?card). A plain daily total per code — no cookie, no IP, nothing about the person. */

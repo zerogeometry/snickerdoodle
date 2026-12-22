@@ -46,6 +46,16 @@ function fixture(spend: { channel: string; pence: number }[] | null, hasData = t
     repeat: { settled: settledRepeatRate(data.orders, pair.asOf), returningOrders: 0, returningOrdersBefore: 0 },
     waitingNow: { count: 2, oldestAt: new Date('2026-11-18T08:00:00Z') },
     phonesLinkedNow: 4,
+    visits: {
+      rows: [
+        { source: 'instagram', medium: 'social', campaign: '', visits: 40, before: 12 },
+        { source: 'printed card', medium: 'qr', campaign: 'card', visits: 7, before: 2 },
+        { source: 'chatgpt', medium: 'ai', campaign: '', visits: 3, before: 0 },
+      ],
+      total: 50,
+      totalBefore: 14,
+    },
+    heardFrom: { rows: [{ key: 'friend', label: 'a friend or family', orders: 1, before: 0 }], answered: 1, orders: 2 },
     hasData,
     now,
   } as WeekInsights;
@@ -68,7 +78,7 @@ describe('admin · this week page', () => {
     weekInsights.mockImplementation(async (_db, _r, o: { spend: unknown }) => fixture(o.spend as null));
     const html = await render({});
     expect(weekInsights).toHaveBeenCalledWith({}, reviewer, { which: 'this', spend: null });
-    for (const h of ['sales', 'best sellers', 'where families drop off', 'channels', 'the gift loop', 'coming back', 'draw', 'safety']) expect(html).toContain(`>${h}</h2>`);
+    for (const h of ['sales', 'best sellers', 'where families drop off', 'channels', 'where visits came from', 'how buyers found us', 'the gift loop', 'coming back', 'draw', 'safety']) expect(html).toContain(`>${h}</h2>`);
     expect(html).toContain('this week so far');
     expect(html).toContain('href="/admin/week?week=last"');
     expect(html).toContain('£181.00'); // takings this week so far, VAT included
@@ -76,6 +86,9 @@ describe('admin · this week page', () => {
     expect(html).toContain('7 on the website, 3 from Draw');
     expect(html).toContain('card QR scans'); // the code on the back of a card, against last week
     expect(html).toContain('the code on the back of a card');
+    expect(html).toContain('visits from outside'); // every visitor, daily totals
+    expect(html).toContain('chat assistant');
+    expect(html).toContain('1 of this week&#x27;s 2 orders answered');
     expect(html).toContain('the oldest has waited 2.0h');
     expect(html).toContain('href="/admin/review"');
     expect(html).not.toMatch(/\bAI\b/);

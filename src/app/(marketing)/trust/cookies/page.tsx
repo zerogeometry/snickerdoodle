@@ -40,8 +40,14 @@ export default function CookiesPage() {
           advertising.
         </p>
         <p>
-          Tap <strong>essential only</strong> (or don&apos;t choose at all) and nothing is counted. If your browser
-          asks sites not to track you, we don&apos;t count you either.
+          Tap <strong>essential only</strong> (or don&apos;t choose at all) and none of that is counted. If your
+          browser asks sites not to track you, we don&apos;t count you either.
+        </p>
+        <p>
+          One thing we count for everyone, because it says nothing about you: when you arrive from somewhere else, we
+          add one to that day&apos;s total for where you came from (&ldquo;instagram&rdquo;, &ldquo;a search&rdquo;,
+          &ldquo;a printed card&rdquo;, or a campaign link&apos;s name). Just the source — not the page, not the
+          address you came from, not your connection — and nothing is put on your phone or computer.
         </p>
 
         <h2>Managing your choices</h2>
