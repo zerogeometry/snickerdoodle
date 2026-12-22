@@ -26,6 +26,7 @@ import { SavedBasketEmptyHint, SavedBasketNote } from '@/ui/components/SavedBask
 import { GIFT_NOTE_MAX } from '@/lib/gift-note';
 import { arrivesSeparately } from '@/lib/delivery';
 import { useNow } from '@/ui/useNow';
+import { trackEvent } from '@/lib/analytics';
 
 
 export default function CheckoutPage() {
@@ -248,6 +249,7 @@ export default function CheckoutPage() {
         return;
       }
       if (res.checkoutUrl) {
+        trackEvent('checkout');
         // The basket stays put until the payment's through: "back" from Stripe finds it as it was.
         // The confirmation page empties it, for this order only (CHECKOUT_REF_KEY).
         try {

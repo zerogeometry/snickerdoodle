@@ -16,7 +16,7 @@ export default function PrivacyNoticePage() {
     <div className="px-6 py-12 md:py-16">
       <div className="mx-auto max-w-2xl">
         <h1 className="pop-in font-display text-[40px] leading-[1.02] text-cocoa md:text-6xl">Privacy Notice</h1>
-        <p className="sticker mt-3 inline-block -rotate-1 rounded-[12px] bg-honey-band px-3 py-1 text-xs font-bold text-cocoa">Last updated: 13 November 2026</p>
+        <p className="sticker mt-3 inline-block -rotate-1 rounded-[12px] bg-honey-band px-3 py-1 text-xs font-bold text-cocoa">Last updated: 19 December 2026</p>
       </div>
 
       <Prose className="mt-8">
@@ -239,7 +239,11 @@ export default function PrivacyNoticePage() {
         <h2>11. Cookies</h2>
         <p>
           We use a small number of cookies to keep the site secure and working, and (only with your agreement) to
-          understand how it&apos;s used. You can manage non-essential cookies any time via our{' '}
+          understand how it&apos;s used. That counting runs on our own server in London (no other company sees it),
+          skips private links and account numbers, and never sees your drawings or anyone&apos;s name. Whatever you
+          choose, a visit arriving from another site adds one to that day&apos;s total for its source (like
+          &ldquo;instagram&rdquo;) — nothing about you. After an order you can tell us how you found us; that one
+          optional answer is kept with the order. You can manage non-essential cookies any time via our{' '}
           <Link href="/trust/cookies">cookie settings</Link>.
         </p>
 

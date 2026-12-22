@@ -5,6 +5,7 @@ import { loadGtmData, PAID } from '../../../scripts/lib/gtm-metrics-data.mjs';
 import type { DbHandle } from '../db';
 import { APP_TOKEN_IDLE_MS } from '../app/link';
 import { assertAdmin } from './today';
+import { heardFromLabel } from '@/lib/heardFrom';
 import { funnelSteps, salesOf, weekPair, type FunnelCounts, type FunnelStep, type Sales, type WeekPair, type WeekWindow, type WhichWeek } from './weekMaths';
 
 /**
@@ -44,6 +45,17 @@ export interface ChannelRow {
 
 type Summary = ReturnType<typeof weekSummary>;
 
+export interface VisitRow {
+  /** 'instagram', 'google', 'printed card', 'direct', a campaign's source … */
+  source: string;
+  /** 'social', 'search', 'ai', 'link', 'qr', a campaign's medium, or '' */
+  medium: string;
+  /** a campaign's name (utm_campaign) or a printed card's code, or '' */
+  campaign: string;
+  visits: number;
+  before: number;
+}
+
 export interface WeekSide {
   window: WeekWindow;
   sales: Sales;
@@ -64,6 +76,10 @@ export interface WeekInsights {
   funnel: FunnelStep[];
   repeat: { settled: { cohort: number; repeated: number; rate: number | null }; returningOrders: number; returningOrdersBefore: number };
   waitingNow: { count: number; oldestAt: Date | null };
+  /** Visits arriving from outside the site, by source (src/lib/landing.ts) — every visitor, daily totals. */
+  visits: { rows: VisitRow[]; total: number; totalBefore: number };
+  /** Buyers' answers to "how did you hear about us?" on this week's paid orders (src/lib/heardFrom.ts). */
+  heardFrom: { rows: { key: string; label: string; orders: number; before: number }[]; answered: number; orders: number };
   /** Phones linked to a family right now (not unlinked, used in the last 90 days). */
   phonesLinkedNow: number;
   /** Anything at all happened in the week on screen. */
@@ -101,6 +117,46 @@ async function sideCounts(tx: TransactionSql, win: WeekWindow) {
     select coalesce(sum(scans), 0)::int as n from qr_scans
     where code = 'card' and (day::timestamp at time zone 'Europe/London') >= ${w.start} and (day::timestamp at time zone 'Europe/London') < ${w.end}`;
   return { uploadsWeb: u?.web ?? 0, uploadsDraw: u?.draw ?? 0, designs: d?.n ?? 0, checkouts: c?.n ?? 0, phonesLinked: p?.n ?? 0, drawOrders: o?.n ?? 0, cardScans: q?.n ?? 0 };
+}
+
+/** Visits from outside by source, this week against the one before; the busiest 15. */
+async function visitsBySource(tx: TransactionSql, cur: WeekWindow, prev: WeekWindow): Promise<WeekInsights['visits']> {
+  const [c, p] = [iso(cur), iso(prev)];
+  // a London day is in a window when its midnight is
+  const dayIn = (w: { start: string; end: string }) =>
+    tx`(day::timestamp at time zone 'Europe/London') >= ${w.start} and (day::timestamp at time zone 'Europe/London') < ${w.end}`;
+  const rows = await tx<{ source: string; medium: string; campaign: string; visits: number; before: number }[]>`
+    select source, medium, campaign,
+      coalesce(sum(visits) filter (where ${dayIn(c)}), 0)::int as visits,
+      coalesce(sum(visits) filter (where ${dayIn(p)}), 0)::int as before
+    from landing_visits
+    where (day::timestamp at time zone 'Europe/London') >= ${p.start} and (day::timestamp at time zone 'Europe/London') < ${c.end}
+    group by source, medium, campaign`;
+  const all = rows.map((r) => ({ ...r, visits: Number(r.visits), before: Number(r.before) }));
+  const sorted = all.filter((r) => r.visits > 0 || r.before > 0).sort((a, b) => b.visits - a.visits || b.before - a.before || a.source.localeCompare(b.source));
+  return {
+    rows: sorted.slice(0, 15),
+    total: all.reduce((n, r) => n + r.visits, 0),
+    totalBefore: all.reduce((n, r) => n + r.before, 0),
+  };
+}
+
+/** The buyers' own "how did you hear about us?" answers on paid orders, this week against the one before. */
+async function heardFromAnswers(tx: TransactionSql, cur: WeekWindow, prev: WeekWindow): Promise<WeekInsights['heardFrom']> {
+  const [c, p] = [iso(cur), iso(prev)];
+  const paidIn = (w: { start: string; end: string }) =>
+    tx`o.status in ${tx(PAID)} and not o.is_sample and coalesce(o.paid_at, o.created_at) >= ${w.start} and coalesce(o.paid_at, o.created_at) < ${w.end}`;
+  const rows = await tx<{ key: string; orders: number; before: number }[]>`
+    select o.heard_from as key,
+      count(*) filter (where ${paidIn(c)})::int as orders,
+      count(*) filter (where ${paidIn(p)})::int as before
+    from orders o where o.heard_from is not null group by o.heard_from`;
+  const [n] = await tx<{ n: number }[]>`select count(*)::int as n from orders o where ${paidIn(c)}`;
+  const out = rows
+    .map((r) => ({ key: r.key, label: heardFromLabel(r.key), orders: Number(r.orders), before: Number(r.before) }))
+    .filter((r) => r.orders > 0 || r.before > 0)
+    .sort((a, b) => b.orders - a.orders || b.before - a.before || a.label.localeCompare(b.label));
+  return { rows: out, answered: out.reduce((t, r) => t + r.orders, 0), orders: n?.n ?? 0 };
 }
 
 /** Units sold per product in the window. A christmas bundle counts once per bundle bought (not per piece in it). */
@@ -141,6 +197,8 @@ export async function weekInsights(db: WeekDb, reviewer: Reviewer, opts: { which
     const data = await loadGtmData(tx, pair.asOf);
     const [cur, prev] = [await sideCounts(tx, pair.current), await sideCounts(tx, pair.previous)];
     const products = await bestSellers(tx, pair.current);
+    const visits = await visitsBySource(tx, pair.current, pair.previous);
+    const heardFrom = await heardFromAnswers(tx, pair.current, pair.previous);
     const idleSince = new Date(pair.asOf.getTime() - APP_TOKEN_IDLE_MS);
     const [linked] = await tx<{ n: number }[]>`
       select count(*)::int as n from app_tokens where revoked_at is null and last_used_at >= ${idleSince.toISOString()} and created_at < ${pair.asOf.toISOString()}`;
@@ -164,7 +222,7 @@ export async function weekInsights(db: WeekDb, reviewer: Reviewer, opts: { which
 
     const s = current.summary;
     const hasData =
-      current.sales.orders + current.funnel.uploads + current.funnel.designs + current.funnel.checkouts + s.giftLinksMade + s.familyJoins + s.flagged + s.giftLinkReports + current.draw.phonesLinked + current.cardScans > 0;
+      current.sales.orders + current.funnel.uploads + current.funnel.designs + current.funnel.checkouts + s.giftLinksMade + s.familyJoins + s.flagged + s.giftLinkReports + current.draw.phonesLinked + current.cardScans + visits.total > 0;
 
     return {
       pair,
@@ -180,6 +238,8 @@ export async function weekInsights(db: WeekDb, reviewer: Reviewer, opts: { which
       },
       waitingNow: data.waitingNow,
       phonesLinkedNow: linked?.n ?? 0,
+      visits,
+      heardFrom,
       hasData,
       now,
     };

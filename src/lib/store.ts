@@ -9,6 +9,7 @@ import { isMultiPhotoFrameKey } from '@/lib/multi-photo-frame';
 import { isBundleKey, type BundleSpec } from '@/lib/christmas-bundle';
 import { basketLineId } from '@/lib/basket-line';
 import { toSessionUpload, UPLOAD_SESSION_KEY, uploadSessionStorage, type UploadSessionState } from '@/lib/uploadSession';
+import { trackEvent } from '@/lib/analytics';
 
 /**
  * Lightweight client-side stores so the docs/03 flows are walkable end-to-end
@@ -58,6 +59,7 @@ export type Cutout = { url: string; sourceObjectId: string; oneTap?: boolean; tr
 export const shownSrc = (u: Upload): string | null => (u ? (u.cutout && !u.cutout.trim ? u.cutout.url : u.dataUrl) : null);
 /** After an upload is stored: its asset — and, when it was trimmed, the trimmed drawing swapped in. */
 export function applyIngested(assetId: string, trimmed?: { sourceObjectId: string; url: string; dataUrl: string; aspect: number }): void {
+  trackEvent('upload');
   useUpload.setState((s) => {
     if (!s.upload) return {};
     if (!trimmed) return { upload: { ...s.upload, assetId } };
@@ -479,14 +481,16 @@ export const useBasket = create<BasketState>()(
   persist(
     (set) => ({
       items: [],
-      add: (item) =>
+      add: (item) => {
+        trackEvent('add-to-basket', { product: item.product });
         set((s) => {
           const existing = s.items.find((x) => x.id === item.id);
           // A card pack / the bundle: re-adding the same line replaces its contents (a pack keeps how many packs), never adds one.
           if (existing && isOneOffLine(item)) return { items: s.items.map((x) => (x.id === item.id ? { ...item, qty: isSingleLine(item) ? 1 : x.qty } : x)) };
           if (existing) return { items: s.items.map((x) => (x.id === item.id ? { ...x, qty: x.qty + 1 } : x)) };
           return { items: [...s.items, { ...item, qty: 1 }] };
-        }),
+        });
+      },
       setQty: (id, qty) =>
         set((s) => ({
           items:

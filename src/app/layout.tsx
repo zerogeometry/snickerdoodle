@@ -25,6 +25,7 @@ import { DrawAppBubble } from '@/ui/components/DrawAppBubble';
 import { Toaster } from '@/ui/components/Toaster';
 import { CookieBanner } from '@/ui/components/CookieBanner';
 import { QrScanBeacon } from '@/ui/components/QrScanBeacon';
+import { LandingBeacon } from '@/ui/components/LandingBeacon';
 import { KeepAskHost } from '@/ui/components/KeepAskHost';
 import { TestSiteBanner } from '@/ui/components/TestSiteBanner';
 import { UploadSession } from '@/ui/components/UploadSession';
@@ -33,6 +34,8 @@ import { ScreeningNotice } from '@/ui/components/ScreeningNotice';
 import { FreshBuild } from '@/ui/components/FreshBuild';
 import { MotionTaps } from '@/ui/components/MotionTaps';
 import { ScrollToTop } from '@/ui/components/ScrollToTop';
+import { Analytics } from '@/ui/components/Analytics';
+import { analyticsOn } from '@/lib/analytics';
 
 /** Metadata per request, so the favicons and share card wear the Santa hat in the Christmas season. */
 export function generateMetadata(): Metadata {
@@ -86,8 +89,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         {/* a tab left open across an update moves onto the new build when the parent comes back to it */}
         <FreshBuild build={process.env.APP_BUILD ?? ''} />
         <TestSiteBanner />
+        {/* visitor counts: our own Umami, only for visitors who said "accept all" (src/lib/analytics.ts) */}
+        {analyticsOn() ? <Analytics /> : null}
         {children}
         <Toaster />
+        {/* where visits come from, as daily totals — every visitor, nothing about them kept (src/lib/landing.ts) */}
+        {analyticsOn() ? <LandingBeacon /> : null}
         <QrScanBeacon />
         <KeepAskHost />
         <MotionTaps />

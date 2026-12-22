@@ -66,6 +66,8 @@ async function Week({ reviewer, which, spendText }: { reviewer: AdminReviewer; w
           <BestSellers w={w} />
           <DropOff w={w} />
           <Channels w={w} which={which} spendText={spendText} spendError={error} />
+          <Visits w={w} />
+          <HeardFrom w={w} />
           <GiftLoop w={w} />
           <ComingBack w={w} />
           <Draw w={w} />
@@ -311,6 +313,68 @@ function Channels({ w, which, spendText, spendError }: { w: WeekInsights; which:
           ) : null}
         </div>
       </form>
+    </Section>
+  );
+}
+
+const MEDIUM_WORDS: Record<string, string> = { social: 'social', search: 'search', ai: 'chat assistant', link: 'a link', qr: 'QR code' };
+
+function Visits({ w }: { w: WeekInsights }) {
+  const v = w.visits;
+  const vs = w.pair.vsLabel;
+  const max = Math.max(0, ...v.rows.map((r) => r.visits));
+  return (
+    <Section
+      id="visits"
+      title="where visits came from"
+      intro="every visit that arrived from outside the site this week — a post, a search, a printed card, a campaign link, or typed in (direct). counted for everyone as daily totals: no cookie, and nothing about the person is kept."
+    >
+      <Stats>
+        <AdminStat label="visits from outside" value={count(v.total)} note={compareNote(v.total, v.totalBefore, vs)} />
+      </Stats>
+      {v.rows.length ? (
+        <ol className="mt-3 divide-y divide-cocoa/10 rounded-[18px] border-2 border-cocoa/15 bg-paper px-4 py-1">
+          {v.rows.map((r) => (
+            <Bar
+              key={`${r.source}|${r.medium}|${r.campaign}`}
+              label={
+                <>
+                  {r.source}
+                  {r.campaign ? <span className="font-normal text-ink-soft"> · {r.campaign}</span> : null}
+                </>
+              }
+              value={count(r.visits)}
+              share={max ? r.visits / max : 0}
+              note={[r.medium ? (MEDIUM_WORDS[r.medium] ?? r.medium) : null, `${count(r.before)} ${vs}`].filter(Boolean).join(' · ')}
+            />
+          ))}
+        </ol>
+      ) : (
+        <AdminEmpty title="no visits counted yet">Visits show up here from the day after this went live.</AdminEmpty>
+      )}
+    </Section>
+  );
+}
+
+function HeardFrom({ w }: { w: WeekInsights }) {
+  const h = w.heardFrom;
+  const vs = w.pair.vsLabel;
+  const max = Math.max(0, ...h.rows.map((r) => r.orders));
+  return (
+    <Section
+      id="heard-from"
+      title="how buyers found us"
+      intro={<>their own answer to &ldquo;how did you find us?&rdquo; on the thank-you page — optional, one tap. {count(h.answered)} of this week&apos;s {plural(h.orders, 'order')} answered.</>}
+    >
+      {h.rows.some((r) => r.orders > 0) ? (
+        <ol className="mt-3 divide-y divide-cocoa/10 rounded-[18px] border-2 border-cocoa/15 bg-paper px-4 py-1">
+          {h.rows.map((r) => (
+            <Bar key={r.key} label={r.label} value={count(r.orders)} share={max ? r.orders / max : 0} note={`${count(r.before)} ${vs}`} />
+          ))}
+        </ol>
+      ) : (
+        <AdminEmpty title="no answers yet">Answers show up here as buyers tap one on the thank-you page.</AdminEmpty>
+      )}
     </Section>
   );
 }

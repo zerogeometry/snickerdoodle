@@ -29,12 +29,25 @@ export default function CookiesPage() {
           your account whenever you like, on a shared tablet especially.
         </p>
 
-        <h2>Analytics cookies (only with your agreement)</h2>
+        <h2>Counting visits (only with your agreement)</h2>
         <p>
-          Right now we don&apos;t run any analytics at all, so &ldquo;accept all&rdquo; and &ldquo;essential
-          only&rdquo; set exactly the same cookies today. If we ever add privacy-friendly analytics to see which bits of
-          the site work well, they&apos;ll stay off unless you said yes, and you&apos;ll be able to turn them off again
-          any time. We&apos;ll never use them to profile children or for advertising.
+          If you tap <strong>accept all</strong>, we count your visit so we can see which pages help and where people
+          get stuck: which pages you looked at, the site that sent you here, your screen size, your language and
+          roughly where in the world you are (worked out from your connection, which isn&apos;t kept). It runs on our
+          own server in London, so no other company sees it, and it doesn&apos;t put anything on your phone or
+          computer. Private links and account numbers are taken out of page addresses before anything is counted, and
+          it never sees your drawings, your name or your child&apos;s. We never use it to profile children or for
+          advertising.
+        </p>
+        <p>
+          Tap <strong>essential only</strong> (or don&apos;t choose at all) and none of that is counted. If your
+          browser asks sites not to track you, we don&apos;t count you either.
+        </p>
+        <p>
+          One thing we count for everyone, because it says nothing about you: when you arrive from somewhere else, we
+          add one to that day&apos;s total for where you came from (&ldquo;instagram&rdquo;, &ldquo;a search&rdquo;,
+          &ldquo;a printed card&rdquo;, or a campaign link&apos;s name). Just the source — not the page, not the
+          address you came from, not your connection — and nothing is put on your phone or computer.
         </p>
 
         <h2>Managing your choices</h2>

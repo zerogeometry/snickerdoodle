@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/ui/primitives/Button';
-
-const KEY = 'snickerdoodle.cookie-choice';
+import { COOKIE_CHOICE_KEY as KEY } from '@/lib/cookieChoice';
+import { countThisPage } from '@/lib/analytics';
 /** Fired by "cookie settings" (CookieSettingsButton) to bring the banner back, so a choice can be changed. */
 export const COOKIE_SETTINGS_EVENT = 'sd:cookie-settings';
 
@@ -51,6 +51,8 @@ export function CookieBanner() {
     } catch {
       /* ignore */
     }
+    // a yes counts the page they're on (it wasn't counted before they chose)
+    if (choice === 'all') countThisPage();
     setShow(false);
   };
 

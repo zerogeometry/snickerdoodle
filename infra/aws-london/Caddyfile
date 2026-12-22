@@ -24,7 +24,9 @@ www.{$SITE_DOMAIN} {
 	# Never from outside: the scheduled jobs (the scheduler calls them on the private network),
 	# the post-deploy render check, and the dev-only routes.
 	@internal path /api/jobs/* /api/health/render /api/dev/*
-	respond @internal 404
+	handle @internal {
+		respond 404
+	}
 
 	# The app's rate limits read the client's address from a header (src/server/rateLimit.ts
 	# ipFromHeaders). With CLIENT_IP_HEADER=x-real-ip in SSM the app reads ONLY X-Real-IP, which is
@@ -32,11 +34,40 @@ www.{$SITE_DOMAIN} {
 	# could send is dropped too. (Caddy already rewrites X-Forwarded-For.)
 	request_header -X-Nf-Client-Connection-Ip
 
-	reverse_proxy app:3000 {
+	# Visitor counts (Umami, on this box — docker-compose.yml `umami`): ONLY its tracker and the one
+	# address it posts visits to are reachable on the shop's address. Its sign-in and screens are not.
+	handle /pulse.js {
+		rewrite * /script.js
+		reverse_proxy umami:3000
+	}
+	handle /pulse/api/send {
+		rewrite * /api/send
+		reverse_proxy umami:3000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy app:3000 {
+			header_up X-Real-IP {remote_host}
+			# during a deploy the app restarts for a few seconds: hold requests and retry instead of
+			# showing an error page
+			lb_try_duration 30s
+			lb_try_interval 250ms
+		}
+	}
+}
+
+# Umami's own screens (the founder's visitor counts), once stats.<domain> points at this box (DNS).
+# Until then Caddy just can't get its certificate yet; the shop is unaffected.
+stats.{$SITE_DOMAIN} {
+	encode zstd gzip
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		X-Frame-Options DENY
+		Strict-Transport-Security "max-age=31536000"
+	}
+	reverse_proxy umami:3000 {
 		header_up X-Real-IP {remote_host}
-		# during a deploy the app restarts for a few seconds: hold requests and retry instead of
-		# showing an error page
-		lb_try_duration 30s
-		lb_try_interval 250ms
 	}
 }

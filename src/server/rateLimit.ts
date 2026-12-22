@@ -133,6 +133,10 @@ export const LIMITS = {
   heicConvertPerIp: { bucket: 'heic:ip', limit: 60, windowSec: 3600 },
   // a printed QR code scanned (src/app/api/qr-scan): one device can't run the count up
   qrScanPerIp: { bucket: 'qr-scan:ip', limit: 5, windowSec: 3600 },
+  // a visit arriving from outside (src/app/api/landing): one device can't run a source's count up
+  landingPerIp: { bucket: 'landing:ip', limit: 20, windowSec: 3600 },
+  // "how did you hear about us?" on the thank-you page (src/app/actions/heardFrom.ts)
+  heardFromPerIp: { bucket: 'heard-from:ip', limit: 10, windowSec: 3600 },
   homeUploadPerAccount: { bucket: 'upload:account', limit: 120, windowSec: 3600 },
   testGatePerIp: { bucket: 'test-gate:ip', limit: 10, windowSec: 900, failClosed: true },
   mfaPerAccount: { bucket: 'mfa:account', limit: 5, windowSec: 900, failClosed: true },

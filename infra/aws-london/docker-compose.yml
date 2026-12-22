@@ -110,6 +110,42 @@ services:
     depends_on:
       - app
 
+  # ── visitor counts: Umami (COMPOSE_PROFILES=…,stats — bin/setup-stats.sh turns it on). ─────────
+  # Our own analytics, on this box: no other company sees a visit. Its data is its OWN database
+  # (`umami`, its own login) in the on-box Postgres — it can't read the shop's. The shop's address
+  # serves only its tracker and the one address visits are posted to (Caddyfile); its screens are on
+  # stats.<domain>. It only counts visitors who said "accept all" (src/lib/analytics.ts).
+  umami:
+    profiles: [stats]
+    image: ${UMAMI_IMAGE:-ghcr.io/umami-software/umami:3.5.1}
+    restart: unless-stopped
+    init: true
+    # DATABASE_URL, APP_SECRET, TWO_FACTOR_ENCRYPTION_KEY — written once by bin/setup-stats.sh (root-only)
+    env_file:
+      - path: /etc/snickerdoodle/umami.env
+        required: false
+    environment:
+      # Caddy sets X-Real-IP to the address it saw (used for the country, never stored)
+      CLIENT_IP_HEADER: x-real-ip
+      DISABLE_TELEMETRY: '1'
+      DISABLE_UPDATES: '1'
+      HOSTNAME: 0.0.0.0
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:3000/api/heartbeat >/dev/null || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    mem_limit: ${UMAMI_MEM_LIMIT:-512m}
+    cpus: ${UMAMI_CPUS:-0.5}
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+
   # ── OPTIONAL: Postgres on the box (COMPOSE_PROFILES=local-db). The runbook recommends the
   # Lightsail managed database instead — see §2 for the trade-off. ──────────────────────────────
   db:
